@@ -7,7 +7,6 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
-    force: true,  // Force optimizer to re-bundle
   },
   optimizeDeps: {
     force: true,  // Force re-optimization

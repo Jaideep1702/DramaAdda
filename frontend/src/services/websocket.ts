@@ -1,4 +1,4 @@
-import type { WebSocketMessage, OutgoingMessage } from '../types/game';
+import type { WebSocketMessage } from '../types/game';
 
 export type WebSocketCallback = (message: WebSocketMessage) => void;
 export type ConnectionCallback = () => void;
@@ -16,7 +16,7 @@ class WebSocketService {
   private reconnectTimer: number | null = null;
 
   // Connect to WebSocket server
-  connect(roomId: string, userName: string): Promise<void> {
+  connect(roomId: string, userName: string, avatar?: string, avatarStyle?: string): Promise<void> {
     // Prevent duplicate connections
     if (this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN)) {
       console.log('[WebSocket] Already connected or connecting, skipping...');
@@ -28,7 +28,15 @@ class WebSocketService {
         const host = window.location.hostname;
         // Default to port 8080 for WebSocket backend
         const port = '8080';
-        const wsUrl = `ws://${host}:${port}/ws?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
+        let wsUrl = `ws://${host}:${port}/ws?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
+        
+        // Add avatar parameters if provided
+        if (avatar) {
+          wsUrl += `&avatar=${encodeURIComponent(avatar)}`;
+        }
+        if (avatarStyle) {
+          wsUrl += `&avatarStyle=${encodeURIComponent(avatarStyle)}`;
+        }
         
         console.log('[WebSocket] Connecting to:', wsUrl);
         this.ws = new WebSocket(wsUrl);
@@ -59,7 +67,7 @@ class WebSocketService {
         this.ws.onclose = () => {
           console.log('[WebSocket] Disconnected');
           this.disconnectCallbacks.forEach(callback => callback());
-          this.attemptReconnect(roomId, userName);
+          this.attemptReconnect(roomId, userName, avatar, avatarStyle);
         };
       } catch (error) {
         console.error('[WebSocket] Connection failed:', error);
@@ -69,7 +77,7 @@ class WebSocketService {
   }
 
   // Attempt to reconnect
-  private attemptReconnect(roomId: string, userName: string): void {
+  private attemptReconnect(roomId: string, userName: string, avatar?: string, avatarStyle?: string): void {
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       console.log('[WebSocket] Max reconnect attempts reached');
       return;
@@ -80,7 +88,7 @@ class WebSocketService {
     console.log(`[WebSocket] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
 
     this.reconnectTimer = window.setTimeout(() => {
-      this.connect(roomId, userName).catch(error => {
+      this.connect(roomId, userName, avatar, avatarStyle).catch(error => {
         console.error('[WebSocket] Reconnect failed:', error);
       });
     }, delay);

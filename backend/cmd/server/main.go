@@ -78,6 +78,8 @@ func handleWebSocket(c *gin.Context) {
 	// Get query parameters
 	roomID := c.Query("room")
 	name := c.Query("name")
+	avatar := c.Query("avatar")
+	avatarStyle := c.Query("avatarStyle")
 
 	// Validate parameters
 	if roomID == "" {
@@ -87,6 +89,14 @@ func handleWebSocket(c *gin.Context) {
 	if name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name parameter is required"})
 		return
+	}
+
+	// Set default avatar values if not provided
+	if avatar == "" {
+		avatar = "happy"
+	}
+	if avatarStyle == "" {
+		avatarStyle = "Human"
 	}
 
 	// Upgrade HTTP connection to WebSocket
@@ -99,11 +109,11 @@ func handleWebSocket(c *gin.Context) {
 	// Generate unique client ID
 	clientID := uuid.New().String()
 
-	// Create new client
-	client := ws.NewClient(clientID, name, roomID, conn, hub)
+	// Create new client with avatar information
+	client := ws.NewClientWithAvatar(clientID, name, roomID, avatar, avatarStyle, conn, hub)
 
-	log.Printf("[WEBSOCKET] New connection: Client=%s, Name=%s, Room=%s",
-		clientID, name, roomID)
+	log.Printf("[WEBSOCKET] New connection: Client=%s, Name=%s, Room=%s, Avatar=%s, Style=%s",
+		clientID, name, roomID, avatar, avatarStyle)
 
 	// Start client's reader and writer goroutines FIRST
 	// This ensures they're ready to receive messages before registration

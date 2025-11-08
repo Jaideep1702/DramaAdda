@@ -52,18 +52,34 @@ body {
   }
   
   .message-system {
-    @apply bg-blue-50 border-l-4 border-blue-500 text-blue-800 text-center italic;
+    @apply bg-blue-50 border-l-4 border-blue-500 text-center italic font-medium;
+  }
+  
+  .message-system div {
+    @apply text-blue-900;
   }
   
   .message-game {
-    @apply bg-yellow-50 border-l-4 border-yellow-500 text-yellow-800 font-semibold text-center;
+    @apply bg-yellow-50 border-l-4 border-yellow-500 font-semibold text-center;
+  }
+  
+  .message-game div {
+    @apply text-yellow-900;
   }
   
   .message-chat {
-    @apply bg-white border-l-4 border-primary-500 text-gray-800;
+    @apply bg-gray-50 border-l-4 border-purple-400 font-medium;
+  }
+  
+  .message-chat div {
+    @apply text-gray-900;
   }
   
   .message-own {
-    @apply bg-primary-500 text-white text-right border-none;
+    @apply bg-gradient-to-r from-purple-500 to-pink-500 text-right border-none font-medium;
+  }
+  
+  .message-own div {
+    @apply text-white;
   }
 }

@@ -308,9 +308,11 @@ func (r *Room) GetLeaderboard() []map[string]interface{} {
 		client, exists := r.Clients[clientID]
 		if exists {
 			leaderboard = append(leaderboard, map[string]interface{}{
-				"client_id": clientID,
-				"name":      client.Name,
-				"score":     score,
+				"id":          clientID,
+				"name":        client.Name,
+				"score":       score,
+				"avatar":      client.Avatar,
+				"avatarStyle": client.AvatarStyle,
 			})
 		}
 	}

@@ -102,6 +102,7 @@ func (h *Hub) handleRegister(client *Client) {
 		"user_id":      client.ID,
 		"user_name":    client.Name,
 		"avatar":       client.Avatar,
+		"avatarStyle":  client.AvatarStyle,
 		"timestamp":    0,
 		"message":      client.Name + " joined the room",
 		"room_id":      client.RoomID,
@@ -196,8 +197,13 @@ func (h *Hub) handleBroadcast(msg Message) {
 
 	// Add avatar if available
 	h.mu.RLock()
+	room, roomExists := h.Rooms[msg.RoomID]
 	if client, exists := h.Clients[msg.SenderID]; exists {
 		broadcastPayload["avatar"] = client.Avatar
+		broadcastPayload["avatarStyle"] = client.AvatarStyle
+		if roomExists {
+			broadcastPayload["score"] = room.GetScore(client.ID)
+		}
 	}
 	h.mu.RUnlock()
 
@@ -244,6 +250,47 @@ func (h *Hub) broadcastToRoom(roomID string, payload map[string]interface{}) {
 	}
 
 	log.Printf("[HUB] Sent message to %d clients in room %s", len(clients), roomID)
+}
+
+// broadcastToRoomExcept sends a message to all clients in a room EXCEPT the specified one
+func (h *Hub) broadcastToRoomExcept(roomID string, excludeClientID string, payload map[string]interface{}) {
+	h.mu.RLock()
+	room, exists := h.Rooms[roomID]
+	h.mu.RUnlock()
+
+	if !exists {
+		return
+	}
+
+	// Convert payload to JSON
+	messageBytes, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("[HUB] Error marshaling message: %v", err)
+		return
+	}
+
+	// Get clients list
+	clients := room.GetClients()
+
+	// Send to all clients EXCEPT the excluded one
+	sentCount := 0
+	for _, client := range clients {
+		if client.ID == excludeClientID {
+			continue // Skip the excluded client
+		}
+
+		select {
+		case client.Send <- messageBytes:
+			sentCount++
+		default:
+			log.Printf("[HUB] Could not send to client %s, channel full", client.ID)
+			close(client.Send)
+			delete(h.Clients, client.ID)
+			room.RemoveClient(client)
+		}
+	}
+
+	log.Printf("[HUB] Sent message to %d clients in room %s (excluded %s)", sentCount, roomID, excludeClientID)
 }
 
 // GetRoomCount returns the number of active rooms (thread-safe)

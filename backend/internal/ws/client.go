@@ -33,6 +33,9 @@ type Client struct {
 
 	// Avatar is the emoji/icon representing the player (e.g., "😀", "🎭", "🚀")
 	Avatar string
+	
+	// AvatarStyle is the style of the DiceBear avatar (e.g., "Human", "Robot")
+	AvatarStyle string
 
 	// RoomID is the ID of the room this client belongs to
 	RoomID string
@@ -51,13 +54,28 @@ type Client struct {
 // NewClient creates a new client with the given parameters
 func NewClient(id, name, roomID string, conn *websocket.Conn, hub *Hub) *Client {
 	return &Client{
-		ID:     id,
-		Name:   name,
-		Avatar: "🎮", // Default avatar
-		RoomID: roomID,
-		Conn:   conn,
-		Send:   make(chan []byte, 256), // Buffered to prevent blocking
-		Hub:    hub,
+		ID:          id,
+		Name:        name,
+		Avatar:      "happy",  // Default DiceBear seed
+		AvatarStyle: "Human",  // Default DiceBear style
+		RoomID:      roomID,
+		Conn:        conn,
+		Send:        make(chan []byte, 256), // Buffered to prevent blocking
+		Hub:         hub,
+	}
+}
+
+// NewClientWithAvatar creates a new Client with avatar parameters
+func NewClientWithAvatar(id, name, roomID, avatar, avatarStyle string, conn *websocket.Conn, hub *Hub) *Client {
+	return &Client{
+		ID:          id,
+		Name:        name,
+		Avatar:      avatar,
+		AvatarStyle: avatarStyle,
+		RoomID:      roomID,
+		Conn:        conn,
+		Send:        make(chan []byte, 256),
+		Hub:         hub,
 	}
 }
 
@@ -137,15 +155,10 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		if avatar, ok := data["avatar"].(string); ok && avatar != "" {
 			c.Avatar = avatar
 			log.Printf("[CLIENT %s] Updated avatar to: %s", c.ID, avatar)
-			// Broadcast avatar update to room
-			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
-				"type":        MsgTypeSystem,
-				"action":      "avatar_update",
-				"client_id":   c.ID,
-				"client_name": c.Name,
-				"avatar":      c.Avatar,
-				"message":     c.Name + " changed their avatar to " + avatar,
-			})
+		}
+		if avatarStyle, ok := data["avatarStyle"].(string); ok && avatarStyle != "" {
+			c.AvatarStyle = avatarStyle
+			log.Printf("[CLIENT %s] Updated avatarStyle to: %s", c.ID, avatarStyle)
 		}
 
 	case "ready":
@@ -197,6 +210,28 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		if room.IsHost(c.ID) || room.IsActing(c.ID) {
 			c.Hub.EndTurn(room, "skipped")
 		}
+
+	case "draw_batch":
+		// Player is drawing on canvas - relay to all other players
+		points, _ := data["points"].([]interface{})
+		log.Printf("[CLIENT %s] Drawing batch with %d points", c.ID, len(points))
+		c.Hub.broadcastToRoomExcept(c.RoomID, c.ID, map[string]interface{}{
+			"type":       "draw_batch",
+			"points":     points,
+			"color":      "#000000",
+			"width":      3,
+			"playerId":   c.ID,
+			"playerName": c.Name,
+		})
+
+	case "clear_canvas":
+		// Player cleared the canvas - relay to all other players
+		log.Printf("[CLIENT %s] Clearing canvas", c.ID)
+		c.Hub.broadcastToRoomExcept(c.RoomID, c.ID, map[string]interface{}{
+			"type":       "draw_clear",
+			"playerId":   c.ID,
+			"playerName": c.Name,
+		})
 
 	default:
 		log.Printf("[CLIENT %s] Unknown game message type: %s", c.ID, msgType)

@@ -6,12 +6,14 @@ function App() {
   const [joined, setJoined] = useState(false);
   const [roomId, setRoomId] = useState('');
   const [userName, setUserName] = useState('');
-  const [userAvatar, setUserAvatar] = useState('🎭');
+  const [userAvatar, setUserAvatar] = useState('happy');
+  const [userAvatarStyle, setUserAvatarStyle] = useState('Human');
 
-  const handleJoin = (name: string, room: string, avatar: string) => {
+  const handleJoin = (name: string, room: string, avatar: string, avatarStyle: string) => {
     setUserName(name);
     setRoomId(room);
     setUserAvatar(avatar);
+    setUserAvatarStyle(avatarStyle);
     setJoined(true);
   };
 
@@ -20,7 +22,12 @@ function App() {
       {!joined ? (
         <Lobby onJoin={handleJoin} />
       ) : (
-        <GameRoom roomId={roomId} userName={userName} userAvatar={userAvatar} />
+        <GameRoom 
+          roomId={roomId} 
+          userName={userName} 
+          userAvatar={userAvatar}
+          userAvatarStyle={userAvatarStyle}
+        />
       )}
     </>
   );

@@ -11,7 +11,10 @@ export type MessageType =
   | 'guess_correct' 
   | 'guess_wrong' 
   | 'game_over' 
-  | 'error';
+  | 'error'
+  | 'draw'
+  | 'draw_batch'
+  | 'draw_clear';
 
 export type GameAction = 
   | 'join' 
@@ -20,7 +23,9 @@ export type GameAction =
   | 'unready' 
   | 'start_game' 
   | 'guess' 
-  | 'skip_turn';
+  | 'skip_turn'
+  | 'draw'
+  | 'clear_canvas';
 
 export type GameState = 'LOBBY' | 'STARTING' | 'PLAYING' | 'ROUND_END' | 'GAME_OVER';
 
@@ -49,6 +54,9 @@ export interface ChatMessage extends BaseMessage {
   client_id: string;
   client_name: string;
   message: string;
+  avatar?: string;
+  avatarStyle?: string;
+  score?: number;
 }
 
 // Game Start Message
@@ -130,11 +138,45 @@ export interface ErrorMessage extends BaseMessage {
   message: string;
 }
 
+// Drawing Messages
+export interface DrawPoint {
+  x: number;
+  y: number;
+}
+
+export interface DrawBatchMessage extends BaseMessage {
+  type: 'draw_batch';
+  points: DrawPoint[];
+  color: string;
+  width: number;
+  playerId: string;
+  playerName: string;
+}
+
+export interface DrawClearMessage extends BaseMessage {
+  type: 'draw_clear';
+  playerId: string;
+  playerName: string;
+}
+
 // Leaderboard Entry
 export interface LeaderboardEntry {
   id: string;
   name: string;
   score: number;
+  avatar?: string;
+  avatarStyle?: string;
+}
+
+// Player Info with Avatar
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  score: number;
+  avatar: string;
+  avatarStyle: string;
+  isReady?: boolean;
+  isActor?: boolean;
 }
 
 // Union type for all possible messages
@@ -149,7 +191,9 @@ export type WebSocketMessage =
   | GuessWrongMessage 
   | TurnEndMessage 
   | GameOverMessage 
-  | ErrorMessage;
+  | ErrorMessage
+  | DrawBatchMessage
+  | DrawClearMessage;
 
 // Outgoing message types (client -> server)
 export interface ReadyMessage {
@@ -178,22 +222,36 @@ export interface OutgoingChatMessage {
   message: string;
 }
 
+export interface DrawBatchOutgoing {
+  type: 'draw_batch';
+  points: DrawPoint[];
+}
+
+export interface ClearCanvasMessage {
+  type: 'clear_canvas';
+}
+
 export type OutgoingMessage = 
   | ReadyMessage 
   | UnreadyMessage 
   | StartGameMessage 
   | GuessMessage 
   | SkipTurnMessage 
-  | OutgoingChatMessage;
+  | OutgoingChatMessage
+  | DrawBatchOutgoing
+  | ClearCanvasMessage;
 
 // Explicit re-export to ensure module resolution
-export { OutgoingMessage as OutgoingMessageType };
+export type { OutgoingMessage as OutgoingMessageType };
 
 // Game Room State
 export interface GameRoomState {
   roomId: string;
   userName: string;
   userId: string;
+  userAvatar: string;
+  userAvatarStyle: string;
+  userScore: number;
   isConnected: boolean;
   isReady: boolean;
   isHost: boolean;
@@ -204,11 +262,15 @@ export interface GameRoomState {
   actorName: string | null;
   timeLeft: number;
   leaderboard: LeaderboardEntry[];
+  players: PlayerInfo[];
   messages: Array<{
     id: string;
     type: MessageType;
     content: string;
     senderName?: string;
+    senderAvatar?: string;
+    senderAvatarStyle?: string;
+    senderScore?: number;
     isOwn?: boolean;
   }>;
 }
