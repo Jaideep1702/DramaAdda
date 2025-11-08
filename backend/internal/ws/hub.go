@@ -101,6 +101,7 @@ func (h *Hub) handleRegister(client *Client) {
 		"action":       "join",
 		"user_id":      client.ID,
 		"user_name":    client.Name,
+		"avatar":       client.Avatar,
 		"timestamp":    0,
 		"message":      client.Name + " joined the room",
 		"room_id":      client.RoomID,
@@ -183,13 +184,22 @@ func (h *Hub) handleBroadcast(msg Message) {
 
 	// Create the message payload to send to clients
 	broadcastPayload := map[string]interface{}{
-		"type":      msg.Type,
-		"message":   string(msg.Payload),
-		"user_id":   msg.SenderID,
-		"user_name": msg.SenderName,
-		"timestamp": msg.Timestamp,
-		"room_id":   msg.RoomID,
+		"type":        msg.Type,
+		"message":     string(msg.Payload),
+		"user_id":     msg.SenderID,
+		"user_name":   msg.SenderName,
+		"client_id":   msg.SenderID,
+		"client_name": msg.SenderName,
+		"timestamp":   msg.Timestamp,
+		"room_id":     msg.RoomID,
 	}
+
+	// Add avatar if available
+	h.mu.RLock()
+	if client, exists := h.Clients[msg.SenderID]; exists {
+		broadcastPayload["avatar"] = client.Avatar
+	}
+	h.mu.RUnlock()
 
 	h.broadcastToRoom(msg.RoomID, broadcastPayload)
 }
@@ -211,8 +221,12 @@ func (h *Hub) broadcastToRoom(roomID string, payload map[string]interface{}) {
 		return
 	}
 
-	// Send to all clients in the room
+	// Get clients list (this briefly holds room lock, then releases it immediately)
+	// CRITICAL: We copy the clients BEFORE sending to channels to avoid deadlocks
 	clients := room.GetClients()
+
+	// Send to all clients WITHOUT holding any locks
+	// This prevents deadlocks with HandleGuess which needs a write lock
 	for _, client := range clients {
 		select {
 		case client.Send <- messageBytes:

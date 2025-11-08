@@ -4,7 +4,8 @@ import (
 	"log"
 	"net/http"
 
-	"damsharas.com/server/internal/ws"
+	"damsharas.com/backend/internal/game"
+	"damsharas.com/backend/internal/ws"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -26,9 +27,15 @@ var (
 )
 
 func main() {
+	// Load word database
+	if err := game.LoadWordDatabase("./data/words.json"); err != nil {
+		log.Fatalf("[SERVER] Failed to load word database: %v", err)
+	}
+	log.Printf("[SERVER] Loaded word database with %d words", game.GetWordCount())
+
 	// Initialize the Hub
 	hub = ws.NewHub()
-	
+
 	// Start the Hub's main loop in a goroutine
 	go hub.Run()
 

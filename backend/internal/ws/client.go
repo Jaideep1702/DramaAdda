@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"log"
 	"time"
 
@@ -30,6 +31,9 @@ type Client struct {
 	// Name is the display name of the player (e.g., "Amit")
 	Name string
 
+	// Avatar is the emoji/icon representing the player (e.g., "😀", "🎭", "🚀")
+	Avatar string
+
 	// RoomID is the ID of the room this client belongs to
 	RoomID string
 
@@ -49,6 +53,7 @@ func NewClient(id, name, roomID string, conn *websocket.Conn, hub *Hub) *Client 
 	return &Client{
 		ID:     id,
 		Name:   name,
+		Avatar: "🎮", // Default avatar
 		RoomID: roomID,
 		Conn:   conn,
 		Send:   make(chan []byte, 256), // Buffered to prevent blocking
@@ -92,19 +97,109 @@ func (c *Client) ReadPump() {
 
 		log.Printf("[CLIENT %s] Received message: %s", c.ID, string(message))
 
-		// Create a message wrapper with metadata
-		// We'll broadcast this to all clients in the same room
+		// Try to parse as JSON for game commands
+		var gameMsg map[string]interface{}
+		if err := json.Unmarshal(message, &gameMsg); err == nil {
+			// Check if it's a game command
+			if msgType, ok := gameMsg["type"].(string); ok {
+				c.handleGameMessage(msgType, gameMsg)
+				continue // Don't broadcast game commands as chat
+			}
+		}
+
+		// Regular chat message - create wrapper with metadata
 		broadcastMsg := Message{
-			Type:    "chat",
-			Payload: message,
-			RoomID:  c.RoomID,
-			SenderID: c.ID,
+			Type:       "chat",
+			Payload:    message,
+			RoomID:     c.RoomID,
+			SenderID:   c.ID,
 			SenderName: c.Name,
-			Timestamp: time.Now().Unix(),
+			Timestamp:  time.Now().Unix(),
 		}
 
 		// Send to Hub for broadcasting
 		c.Hub.Broadcast <- broadcastMsg
+	}
+}
+
+// handleGameMessage processes game-specific messages
+func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) {
+	log.Printf("[CLIENT %s] Game message type: %s", c.ID, msgType)
+
+	room, exists := c.Hub.GetRoom(c.RoomID)
+	if !exists {
+		return
+	}
+
+	switch msgType {
+	case "update_avatar":
+		// Player changed their avatar
+		if avatar, ok := data["avatar"].(string); ok && avatar != "" {
+			c.Avatar = avatar
+			log.Printf("[CLIENT %s] Updated avatar to: %s", c.ID, avatar)
+			// Broadcast avatar update to room
+			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+				"type":        MsgTypeSystem,
+				"action":      "avatar_update",
+				"client_id":   c.ID,
+				"client_name": c.Name,
+				"avatar":      c.Avatar,
+				"message":     c.Name + " changed their avatar to " + avatar,
+			})
+		}
+
+	case "ready":
+		// Player marked themselves as ready
+		room.SetPlayerReady(c.ID, true)
+		c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+			"type":        MsgTypeSystem,
+			"action":      "ready",
+			"client_id":   c.ID,
+			"client_name": c.Name,
+			"message":     c.Name + " is ready!",
+		})
+
+		// Check if all players are ready (check on every ready, not just host)
+		if room.AreAllPlayersReady() {
+			log.Printf("[GAME] All players ready in room %s, auto-starting game", c.RoomID)
+			c.Hub.StartGame(room)
+		}
+
+	case "unready":
+		// Player unmarked themselves as ready
+		room.SetPlayerReady(c.ID, false)
+		c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+			"type":        MsgTypeSystem,
+			"action":      "unready",
+			"client_id":   c.ID,
+			"client_name": c.Name,
+			"message":     c.Name + " is not ready",
+		})
+
+	case "start_game":
+		// Any player can trigger start if all are ready
+		if room.AreAllPlayersReady() {
+			log.Printf("[GAME] Start game requested in room %s", c.RoomID)
+			c.Hub.StartGame(room)
+		} else {
+			log.Printf("[CLIENT %s] Tried to start game but not all players are ready", c.ID)
+			c.Send <- []byte(`{"type":"error","message":"Not all players are ready!"}`)
+		}
+
+	case "guess":
+		// Player submitted a guess
+		if guessText, ok := data["guess"].(string); ok {
+			c.Hub.HandleGuess(room, c.ID, guessText)
+		}
+
+	case "skip_turn":
+		// Host or actor wants to skip current turn
+		if room.IsHost(c.ID) || room.IsActing(c.ID) {
+			c.Hub.EndTurn(room, "skipped")
+		}
+
+	default:
+		log.Printf("[CLIENT %s] Unknown game message type: %s", c.ID, msgType)
 	}
 }
 
@@ -135,25 +230,11 @@ func (c *Client) WritePump() {
 				return
 			}
 
-			// Get a writer for the WebSocket
-			w, err := c.Conn.NextWriter(websocket.TextMessage)
+			// Send each message as a separate WebSocket frame
+			// This ensures the client receives one JSON object per message
+			err := c.Conn.WriteMessage(websocket.TextMessage, message)
 			if err != nil {
-				log.Printf("[CLIENT %s] Error getting writer: %v", c.ID, err)
-				return
-			}
-
-			// Write the message
-			w.Write(message)
-
-			// Write any additional queued messages (batching for efficiency)
-			n := len(c.Send)
-			for i := 0; i < n; i++ {
-				w.Write([]byte{'\n'})
-				w.Write(<-c.Send)
-			}
-
-			if err := w.Close(); err != nil {
-				log.Printf("[CLIENT %s] Error closing writer: %v", c.ID, err)
+				log.Printf("[CLIENT %s] Error writing message: %v", c.ID, err)
 				return
 			}
 
