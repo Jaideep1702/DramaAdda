@@ -233,6 +233,44 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 			"playerName": c.Name,
 		})
 
+	case "draw_shape":
+		// Player drew a shape - relay to all other players
+		shape, _ := data["shape"].(map[string]interface{})
+		log.Printf("[CLIENT %s] Drawing shape: %v", c.ID, shape)
+		c.Hub.broadcastToRoomExcept(c.RoomID, c.ID, map[string]interface{}{
+			"type":       "draw_shape",
+			"shape":      shape,
+			"playerId":   c.ID,
+			"playerName": c.Name,
+		})
+
+	case "genre_select":
+		// Actor selected a genre
+		if genre, ok := data["genre"].(string); ok {
+			c.Hub.HandleGenreSelection(room, c.ID, genre)
+			// Notify all players about the genre selection
+			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+				"type":    "genre_selected",
+				"genre":   genre,
+				"message": c.Name + " selected genre: " + genre,
+			})
+		}
+
+	case "chat":
+		// Player sent a chat message
+		if message, ok := data["message"].(string); ok {
+			log.Printf("[CLIENT %s] Chat message: %s", c.ID, message)
+			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+				"type":        "chat",
+				"client_id":   c.ID,
+				"client_name": c.Name,
+				"message":     message,
+				"avatar":      c.Avatar,
+				"avatarStyle": c.AvatarStyle,
+				"score":       room.GetScore(c.ID),
+			})
+		}
+
 	default:
 		log.Printf("[CLIENT %s] Unknown game message type: %s", c.ID, msgType)
 	}

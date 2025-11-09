@@ -43,6 +43,12 @@ type Room struct {
 	// WordCategory is the category of the current word ("movie" or "phrase")
 	WordCategory string
 
+	// SelectedGenre is the genre selected by the actor (optional, null means random)
+	SelectedGenre string
+	
+	// GenreSelectionDone tracks if genre selection completed (prevents double-start)
+	GenreSelectionDone bool
+
 	// Difficulty level for word selection ("easy", "medium", "hard")
 	Difficulty string
 

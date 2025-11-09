@@ -26,6 +26,8 @@ const (
 	MsgTypeGuess        = "guess"
 	MsgTypeCorrectGuess = "correct_guess"
 	MsgTypeWord         = "word"
+	MsgTypeGenreSelect  = "genre_select"
+	MsgTypeGenreList    = "genre_list"
 	
 	// Results messages
 	MsgTypeRoundEnd   = "round_end"
@@ -47,6 +49,7 @@ const (
 	ActionSubmitGuess  = "submit_guess"
 	ActionSkipTurn     = "skip_turn"
 	ActionNextRound    = "next_round"
+	ActionGenreSelect  = "genre_select"
 )
 
 // Game states

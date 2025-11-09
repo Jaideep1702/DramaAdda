@@ -5,6 +5,7 @@ import { Leaderboard } from './Leaderboard';
 import { ChatBox } from './ChatBox';
 import { PlayerAvatar } from './PlayerAvatar';
 import { DrawingCanvas } from './DrawingCanvas';
+import { ActorView } from './ActorView';
 
 interface GameRoomProps {
   roomId: string;
@@ -37,7 +38,10 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
 
   const [currentHint, setCurrentHint] = useState<string>('');
   const [remoteStrokes, setRemoteStrokes] = useState<any[]>([]);
+  const [remoteShapes, setRemoteShapes] = useState<any[]>([]);
   const [activeRemoteStrokes, setActiveRemoteStrokes] = useState<Map<string, any>>(new Map());
+  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
+  const [isSelectingGenre, setIsSelectingGenre] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const strokeTimersRef = useRef<Map<string, number>>(new Map());
@@ -115,6 +119,20 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       case 'draw_clear':
         handleDrawClear();
         break;
+      case 'draw_shape':
+        handleDrawShape(message);
+        break;
+      case 'genre_list':
+        setAvailableGenres(message.genres || []);
+        setIsSelectingGenre(true);
+        addMessage('system', '🎬 Choose your genre for this round!');
+        break;
+      case 'genre_selected':
+        if (message.genre) {
+          addMessage('system', message.message);
+        }
+        setIsSelectingGenre(false);
+        break;
     }
   };
 
@@ -163,7 +181,9 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     }));
     setCurrentHint(''); // Reset hint for new turn
     setRemoteStrokes([]); // Clear canvas for new turn
+    setRemoteShapes([]); // Clear shapes for new turn
     setActiveRemoteStrokes(new Map()); // Clear active strokes
+    setIsSelectingGenre(false); // Reset genre selection
     // Clear all timers
     strokeTimersRef.current.forEach((timer) => clearTimeout(timer));
     strokeTimersRef.current.clear();
@@ -280,10 +300,18 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
 
   const handleDrawClear = () => {
     setRemoteStrokes([]);
+    setRemoteShapes([]);
     setActiveRemoteStrokes(new Map());
     // Clear all timers
     strokeTimersRef.current.forEach((timer) => clearTimeout(timer));
     strokeTimersRef.current.clear();
+  };
+
+  const handleDrawShape = (message: any) => {
+    const shape = message.shape;
+    if (shape) {
+      setRemoteShapes((prev) => [...prev, shape]);
+    }
   };
 
   const handleStrokeBatch = (points: DrawPoint[]) => {
@@ -293,8 +321,16 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     });
   };
 
+  const handleShapeAdd = (shape: any) => {
+    wsService.send({
+      type: 'draw_shape',
+      shape: shape,
+    });
+  };
+
   const handleCanvasClear = () => {
     setRemoteStrokes([]);
+    setRemoteShapes([]);
     wsService.send({
       type: 'clear_canvas',
     });
@@ -334,10 +370,14 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       // Send as guess
       wsService.send({ type: 'guess', guess: message });
     } else {
-      // Send as chat
+      // Send as chat - don't add locally, wait for backend broadcast
       wsService.send({ type: 'chat', message });
-      addMessage('chat', message, userName, true, userAvatar, userAvatarStyle, state.userScore);
     }
+  };
+
+  const handleGenreSelect = (genre: string) => {
+    wsService.send({ type: 'genre_select', genre });
+    setIsSelectingGenre(false);
   };
 
   return (
@@ -413,30 +453,47 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           </div>
         )}
 
-        {/* Actor View with Drawing Canvas - Compact Layout */}
-        {state.gameState === 'PLAYING' && state.isActor && state.currentWord && (
+        {/* Actor View - Genre Selection or Drawing */}
+        {state.gameState === 'PLAYING' && state.isActor && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
-            {/* Left: Word + Canvas */}
             <div className="lg:col-span-2">
-              <div className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl shadow-lg p-4 mb-2">
-                <div className="text-center text-white">
-                  <div className="text-xs font-semibold mb-1 uppercase tracking-wider">🎬 Your Word</div>
-                  <div className="text-3xl font-black mb-1 tracking-tight drop-shadow-lg">{state.currentWord}</div>
-                  <div className="text-sm font-medium flex items-center justify-center gap-2">
-                    <span>⏱️</span>
-                    <span className="font-bold text-lg">{state.timeLeft}s</span>
-                    <span>remaining</span>
+              {isSelectingGenre ? (
+                <ActorView
+                  word=""
+                  timeLeft={state.timeLeft}
+                  onGenreSelect={handleGenreSelect}
+                  availableGenres={availableGenres}
+                  isSelectingGenre={true}
+                />
+              ) : state.currentWord ? (
+                <>
+                  <div className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl shadow-lg p-4 mb-2">
+                    <div className="text-center text-white">
+                      <div className="text-xs font-semibold mb-1 uppercase tracking-wider">🎬 Your Word</div>
+                      <div className="text-3xl font-black mb-1 tracking-tight drop-shadow-lg">{state.currentWord}</div>
+                      <div className="text-sm font-medium flex items-center justify-center gap-2">
+                        <span>⏱️</span>
+                        <span className="font-bold text-lg">{state.timeLeft}s</span>
+                        <span>remaining</span>
+                      </div>
+                    </div>
                   </div>
+                  <DrawingCanvas
+                    width={Math.min(800, window.innerWidth - 40)}
+                    height={450}
+                    isDrawer={true}
+                    onStrokeBatch={handleStrokeBatch}
+                    onShapeAdd={handleShapeAdd}
+                    onClear={handleCanvasClear}
+                    remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
+                    remoteShapes={remoteShapes}
+                  />
+                </>
+              ) : (
+                <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg p-6">
+                  <p className="text-center text-gray-600">Waiting for your word...</p>
                 </div>
-              </div>
-              <DrawingCanvas
-                width={Math.min(800, window.innerWidth - 40)}
-                height={450}
-                isDrawer={true}
-                onStrokeBatch={handleStrokeBatch}
-                onClear={handleCanvasClear}
-                remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
-              />
+              )}
             </div>
             
             {/* Right: Chat */}
@@ -476,6 +533,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
                 height={450}
                 isDrawer={false}
                 remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
+                remoteShapes={remoteShapes}
               />
             </div>
             

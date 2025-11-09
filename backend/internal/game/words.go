@@ -12,8 +12,8 @@ import (
 
 // WordDatabase holds all available words/movies for the game
 type WordDatabase struct {
-	Movies  map[string][]string `json:"movies"`
-	Phrases map[string][]string `json:"phrases"`
+	Movies  map[string]map[string][]string `json:"movies"` // genre -> difficulty -> movies
+	Phrases map[string][]string            `json:"phrases"`
 }
 
 var (
@@ -49,8 +49,6 @@ func GetRandomWord(category string, difficulty string) (string, error) {
 	var words []string
 
 	switch category {
-	case "movie", "movies":
-		words = db.Movies[difficulty]
 	case "phrase", "phrases":
 		words = db.Phrases[difficulty]
 	default:
@@ -65,6 +63,68 @@ func GetRandomWord(category string, difficulty string) (string, error) {
 	return words[random.Intn(len(words))], nil
 }
 
+// GetRandomMovieByGenre returns a random movie based on genre and difficulty
+func GetRandomMovieByGenre(genre string, difficulty string) (string, error) {
+	if db == nil {
+		return "", fmt.Errorf("word database not loaded")
+	}
+
+	genreMovies, exists := db.Movies[genre]
+	if !exists {
+		return "", fmt.Errorf("invalid genre: %s", genre)
+	}
+
+	movies, exists := genreMovies[difficulty]
+	if !exists || len(movies) == 0 {
+		return "", fmt.Errorf("no movies found for genre=%s, difficulty=%s", genre, difficulty)
+	}
+
+	return movies[random.Intn(len(movies))], nil
+}
+
+// GetRandomMovieAnyGenre returns a random movie from any genre at specified difficulty
+func GetRandomMovieAnyGenre(difficulty string) (string, string, error) {
+	if db == nil {
+		return "", "", fmt.Errorf("word database not loaded")
+	}
+
+	// Collect all available genres
+	genres := make([]string, 0, len(db.Movies))
+	for genre := range db.Movies {
+		if len(db.Movies[genre][difficulty]) > 0 {
+			genres = append(genres, genre)
+		}
+	}
+
+	if len(genres) == 0 {
+		return "", "", fmt.Errorf("no movies found for difficulty=%s", difficulty)
+	}
+
+	// Pick random genre
+	selectedGenre := genres[random.Intn(len(genres))]
+	
+	// Get movie from that genre
+	movie, err := GetRandomMovieByGenre(selectedGenre, difficulty)
+	if err != nil {
+		return "", "", err
+	}
+
+	return movie, selectedGenre, nil
+}
+
+// GetAvailableGenres returns list of available movie genres
+func GetAvailableGenres() []string {
+	if db == nil {
+		return []string{}
+	}
+
+	genres := make([]string, 0, len(db.Movies))
+	for genre := range db.Movies {
+		genres = append(genres, genre)
+	}
+	return genres
+}
+
 // GetRandomWordAny returns a random word from any category at specified difficulty
 func GetRandomWordAny(difficulty string) (string, string, error) {
 	if db == nil {
@@ -72,15 +132,29 @@ func GetRandomWordAny(difficulty string) (string, string, error) {
 	}
 
 	// Randomly choose between movies and phrases
-	categories := []string{"movies", "phrases"}
-	category := categories[random.Intn(len(categories))]
+	choice := random.Intn(2)
+	
+	if choice == 0 {
+		// Return a random movie from any genre
+		movie, genre, err := GetRandomMovieAnyGenre(difficulty)
+		if err != nil {
+			// Fallback to phrase
+			word, err := GetRandomWord("phrase", difficulty)
+			if err != nil {
+				return "", "", err
+			}
+			return word, "phrase", nil
+		}
+		return movie, "movie:" + genre, nil
+	}
 
-	word, err := GetRandomWord(category, difficulty)
+	// Return a phrase
+	word, err := GetRandomWord("phrase", difficulty)
 	if err != nil {
 		return "", "", err
 	}
 
-	return word, category, nil
+	return word, "phrase", nil
 }
 
 // GetAvailableDifficulties returns list of available difficulty levels
@@ -95,8 +169,10 @@ func GetWordCount() int {
 	}
 
 	count := 0
-	for _, words := range db.Movies {
-		count += len(words)
+	for _, genreMovies := range db.Movies {
+		for _, movies := range genreMovies {
+			count += len(movies)
+		}
 	}
 	for _, words := range db.Phrases {
 		count += len(words)

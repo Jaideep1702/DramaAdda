@@ -14,7 +14,10 @@ export type MessageType =
   | 'error'
   | 'draw'
   | 'draw_batch'
-  | 'draw_clear';
+  | 'draw_clear'
+  | 'draw_shape'
+  | 'genre_list'
+  | 'genre_selected';
 
 export type GameAction = 
   | 'join' 
@@ -25,7 +28,8 @@ export type GameAction =
   | 'guess' 
   | 'skip_turn'
   | 'draw'
-  | 'clear_canvas';
+  | 'clear_canvas'
+  | 'genre_select';
 
 export type GameState = 'LOBBY' | 'STARTING' | 'PLAYING' | 'ROUND_END' | 'GAME_OVER';
 
@@ -159,6 +163,25 @@ export interface DrawClearMessage extends BaseMessage {
   playerName: string;
 }
 
+export interface DrawShapeMessage extends BaseMessage {
+  type: 'draw_shape';
+  shape: any;
+  playerId: string;
+  playerName: string;
+}
+
+// Genre Selection Messages
+export interface GenreListMessage extends BaseMessage {
+  type: 'genre_list';
+  genres: string[];
+}
+
+export interface GenreSelectedMessage extends BaseMessage {
+  type: 'genre_selected';
+  genre: string;
+  message: string;
+}
+
 // Leaderboard Entry
 export interface LeaderboardEntry {
   id: string;
@@ -193,7 +216,10 @@ export type WebSocketMessage =
   | GameOverMessage 
   | ErrorMessage
   | DrawBatchMessage
-  | DrawClearMessage;
+  | DrawClearMessage
+  | DrawShapeMessage
+  | GenreListMessage
+  | GenreSelectedMessage;
 
 // Outgoing message types (client -> server)
 export interface ReadyMessage {
@@ -231,6 +257,11 @@ export interface ClearCanvasMessage {
   type: 'clear_canvas';
 }
 
+export interface GenreSelectMessage {
+  type: 'genre_select';
+  genre: string;
+}
+
 export type OutgoingMessage = 
   | ReadyMessage 
   | UnreadyMessage 
@@ -239,7 +270,8 @@ export type OutgoingMessage =
   | SkipTurnMessage 
   | OutgoingChatMessage
   | DrawBatchOutgoing
-  | ClearCanvasMessage;
+  | ClearCanvasMessage
+  | GenreSelectMessage;
 
 // Explicit re-export to ensure module resolution
 export type { OutgoingMessage as OutgoingMessageType };

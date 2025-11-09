@@ -118,6 +118,223 @@ func (h *Hub) StartNextRound(room *Room) {
 		actorName = client.Name
 	}
 
+	currentRound := room.CurrentRound
+	totalRounds := room.TotalRounds
+	
+	// Reset genre selection flag for this round
+	room.GenreSelectionDone = false
+
+	room.mu.Unlock()
+
+	// Broadcast turn start first (so all players know the round started)
+	h.broadcastToRoom(room.ID, map[string]interface{}{
+		"type":         MsgTypeTurnStart,
+		"round":        currentRound,
+		"total_rounds": totalRounds,
+		"actor_id":     actorID,
+		"actor_name":   actorName,
+		"category":     "selecting", // Temporary category during selection
+		"duration":     60,
+	})
+
+	// Send genre list to actor for selection
+	log.Printf("[GAME] Sending genre list to actor %s", actorName)
+
+	actorClient, exists := h.GetClient(actorID)
+	if exists {
+		genres := game.GetAvailableGenres()
+		genreListMessage, _ := json.Marshal(map[string]interface{}{
+			"type":   MsgTypeGenreList,
+			"genres": genres,
+		})
+		actorClient.Send <- genreListMessage
+	}
+
+	// Wait for genre selection with timeout (10 seconds)
+	// Genre will be selected via HandleGenreSelection
+	go func() {
+		time.Sleep(10 * time.Second)
+		
+		room.mu.Lock()
+		alreadyStarted := room.GenreSelectionDone
+		selectedGenre := room.SelectedGenre
+		room.mu.Unlock()
+
+		// Only start if not already started by HandleGenreSelection
+		if !alreadyStarted {
+			// If no genre selected, choose randomly
+			if selectedGenre == "" {
+				log.Printf("[GAME] No genre selected, choosing randomly")
+			}
+
+			// Continue with word selection
+			h.StartRoundWithWord(room)
+		} else {
+			log.Printf("[GAME] Word selection already triggered by genre selection")
+		}
+	}()
+}
+
+// HandleGenreSelection handles genre selection from the actor
+func (h *Hub) HandleGenreSelection(room *Room, clientID string, genre string) {
+	log.Printf("[GAME] HandleGenreSelection called - Room: %s, Genre: %s", room.ID, genre)
+
+	room.mu.Lock()
+
+	// Only the current actor can select genre
+	if room.ActorID != clientID {
+		log.Printf("[GAME] Genre selection rejected - player is not the actor")
+		room.mu.Unlock()
+		return
+	}
+
+	// Validate genre
+	genres := game.GetAvailableGenres()
+	validGenre := false
+	for _, g := range genres {
+		if genre == g {
+			validGenre = true
+			break
+		}
+	}
+
+	if !validGenre && genre != "" {
+		log.Printf("[GAME] Invalid genre selected: %s", genre)
+		room.mu.Unlock()
+		return
+	}
+
+	room.SelectedGenre = genre
+	log.Printf("[GAME] Genre selected: %s (or random if empty)", genre)
+	
+	// Mark as done to prevent timeout from triggering again
+	room.GenreSelectionDone = true
+	
+	room.mu.Unlock()
+
+	// Immediately proceed to word selection (don't wait for timeout)
+	go func() {
+		time.Sleep(500 * time.Millisecond) // Small delay for UI feedback
+		h.StartRoundWithWord(room)
+	}()
+}
+
+// StartRoundWithWord continues the round with word selection
+func (h *Hub) StartRoundWithWord(room *Room) {
+	log.Printf("[GAME] StartRoundWithWord called for room %s", room.ID)
+
+	room.mu.Lock()
+	actorID := room.ActorID
+	selectedGenre := room.SelectedGenre
+
+	// Get actor name
+	actorName := "Unknown"
+	if client, exists := room.Clients[actorID]; exists {
+		actorName = client.Name
+	}
+
+	// Get word based on genre selection
+	var word, category string
+	var err error
+
+	if selectedGenre != "" {
+		// Get movie from selected genre
+		word, err = game.GetRandomMovieByGenre(selectedGenre, room.Difficulty)
+		category = "movie:" + selectedGenre
+		if err != nil {
+			log.Printf("[GAME] Error getting movie for genre %s: %v", selectedGenre, err)
+			// Fallback to random
+			word, category, err = game.GetRandomWordAny(room.Difficulty)
+			if err != nil {
+				word = "Titanic"
+				category = "movie"
+			}
+		}
+	} else {
+		// Get random word
+		word, category, err = game.GetRandomWordAny(room.Difficulty)
+		if err != nil {
+			log.Printf("[GAME] Error getting word: %v", err)
+			word = "Titanic"
+			category = "movie"
+		}
+	}
+
+	room.CurrentWord = word
+	room.WordCategory = category
+	room.TurnStartTime = time.Now()
+	room.SelectedGenre = "" // Reset for next round
+
+	log.Printf("[GAME] Round %d/%d word selected in room %s. Actor: %s, Word: %s, Category: %s",
+		room.CurrentRound, room.TotalRounds, room.ID, actorName, word, category)
+
+	room.mu.Unlock()
+
+	// Send word to actor only
+	actorClient, exists := h.GetClient(actorID)
+	if exists {
+		wordMessage, _ := json.Marshal(map[string]interface{}{
+			"type":     MsgTypeWord,
+			"word":     word,
+			"category": category,
+			"duration": room.TurnDuration,
+		})
+		actorClient.Send <- wordMessage
+	}
+
+	// Broadcast turn start to everyone (without the word)
+	h.broadcastToRoom(room.ID, map[string]interface{}{
+		"type":         MsgTypeTurnStart,
+		"round":        room.CurrentRound,
+		"total_rounds": room.TotalRounds,
+		"actor_id":     actorID,
+		"actor_name":   actorName,
+		"category":     category,
+		"duration":     room.TurnDuration,
+	})
+
+	// Start turn timer
+	h.StartTurnTimer(room)
+}
+
+// Old StartNextRound implementation (kept for compatibility but modified)
+func (h *Hub) OldStartNextRound(room *Room) {
+	log.Printf("[GAME] OldStartNextRound called for room %s", room.ID)
+
+	room.mu.Lock()
+
+	log.Printf("[GAME] Room %s: CurrentRound=%d, TotalRounds=%d", room.ID, room.CurrentRound, room.TotalRounds)
+
+	// Check if game is over
+	if room.CurrentRound >= room.TotalRounds {
+		log.Printf("[GAME] Game is over in room %s (CurrentRound=%d >= TotalRounds=%d)",
+			room.ID, room.CurrentRound, room.TotalRounds)
+		room.mu.Unlock()
+		h.EndGame(room)
+		return
+	}
+
+	// Increment round
+	room.CurrentRound++
+	room.State = StatePlaying
+	room.resetCorrectGuessersUnsafe() // Use unsafe version since we already hold the lock
+
+	log.Printf("[GAME] Starting Round %d/%d in room %s", room.CurrentRound, room.TotalRounds, room.ID)
+
+	// Get current actor
+	if room.CurrentTurnIndex >= len(room.TurnOrder) {
+		room.CurrentTurnIndex = 0
+	}
+
+	actorID := room.TurnOrder[room.CurrentTurnIndex]
+	room.ActorID = actorID
+
+	// Get actor name
+	actorName := "Unknown"
+	if client, exists := room.Clients[actorID]; exists {
+		actorName = client.Name
+	}
+
 	// Get random word
 	word, category, err := game.GetRandomWordAny(room.Difficulty)
 	if err != nil {
