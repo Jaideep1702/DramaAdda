@@ -69,9 +69,33 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   const [isDrawing, setIsDrawing] = useState(false);
   const [strokeBuffer, setStrokeBuffer] = useState<Point[]>([]);
   const [startPos, setStartPos] = useState<Point | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width, height });
   
   const stageRef = useRef<Konva.Stage>(null);
   const batchTimerRef = useRef<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Responsive canvas sizing
+  React.useEffect(() => {
+    const updateCanvasSize = () => {
+      if (containerRef.current) {
+        const containerWidth = containerRef.current.clientWidth;
+        // Mobile: use full width, Desktop: use provided width
+        const isMobile = window.innerWidth < 768;
+        if (isMobile) {
+          const newWidth = Math.min(containerWidth - 32, window.innerWidth - 48);
+          const newHeight = Math.min(450, window.innerHeight * 0.5);
+          setCanvasSize({ width: newWidth, height: newHeight });
+        } else {
+          setCanvasSize({ width, height });
+        }
+      }
+    };
+
+    updateCanvasSize();
+    window.addEventListener('resize', updateCanvasSize);
+    return () => window.removeEventListener('resize', updateCanvasSize);
+  }, [width, height]);
 
   // Predefined colors (Excalidraw-style palette)
   const colors = [
@@ -220,96 +244,96 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   const allShapes = [...shapes, ...remoteShapes];
 
   return (
-    <div className="space-y-2">
-      {/* Excalidraw-style Toolbar */}
+    <div className="space-y-2" ref={containerRef}>
+      {/* Mobile-Optimized Toolbar */}
       {isDrawer && (
-        <div className="bg-white rounded-lg shadow-lg p-3">
-          {/* Tools Row */}
-          <div className="flex gap-2 items-center mb-3 pb-3 border-b border-gray-200">
+        <div className="bg-white rounded-lg shadow-lg p-2 md:p-3">
+          {/* Tools Row - Scrollable on mobile */}
+          <div className="flex gap-1 md:gap-2 items-center mb-2 md:mb-3 pb-2 md:pb-3 border-b border-gray-200 overflow-x-auto">
             <button
               onClick={() => setTool('pen')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'pen' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'pen' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Pen (Freehand)"
             >
-              <span className="text-xl">✏️</span>
-              <span className="text-sm">Pen</span>
+              <span className="text-lg md:text-xl">✏️</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Pen</span>
             </button>
             <button
               onClick={() => setTool('rectangle')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'rectangle' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'rectangle' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Rectangle"
             >
-              <span className="text-xl">⬜</span>
-              <span className="text-sm">Box</span>
+              <span className="text-lg md:text-xl">⬜</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Box</span>
             </button>
             <button
               onClick={() => setTool('circle')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'circle' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'circle' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Circle"
             >
-              <span className="text-xl">⭕</span>
-              <span className="text-sm">Circle</span>
+              <span className="text-lg md:text-xl">⭕</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Circle</span>
             </button>
             <button
               onClick={() => setTool('arrow')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'arrow' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'arrow' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Arrow"
             >
-              <span className="text-xl">➡️</span>
-              <span className="text-sm">Arrow</span>
+              <span className="text-lg md:text-xl">➡️</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Arrow</span>
             </button>
             <button
               onClick={() => setTool('line')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'line' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'line' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Line"
             >
-              <span className="text-xl">📏</span>
-              <span className="text-sm">Line</span>
+              <span className="text-lg md:text-xl">📏</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Line</span>
             </button>
             <button
               onClick={() => setTool('eraser')}
-              className={`px-4 py-3 rounded-lg font-semibold transition-all flex items-center gap-2 ${
-                tool === 'eraser' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 hover:bg-gray-200'
+              className={`px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation ${
+                tool === 'eraser' ? 'bg-primary-500 text-white shadow-lg' : 'bg-gray-100 active:bg-gray-200'
               }`}
               title="Eraser"
             >
-              <span className="text-xl">🧹</span>
-              <span className="text-sm">Erase</span>
+              <span className="text-lg md:text-xl">🧹</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Erase</span>
             </button>
             
-            <div className="w-px h-10 bg-gray-300 mx-2"></div>
+            <div className="w-px h-8 md:h-10 bg-gray-300 mx-1 md:mx-2"></div>
             
             <button
               onClick={handleClear}
-              className="px-4 py-3 rounded-lg font-semibold bg-red-100 hover:bg-red-200 text-red-700 transition-all flex items-center gap-2"
+              className="px-2 md:px-4 py-2 md:py-3 rounded-lg font-semibold bg-red-100 active:bg-red-200 text-red-700 transition-all flex items-center gap-1 md:gap-2 flex-shrink-0 touch-manipulation"
               title="Clear All"
             >
-              <span className="text-xl">🗑️</span>
-              <span className="text-sm">Clear</span>
+              <span className="text-lg md:text-xl">🗑️</span>
+              <span className="text-xs md:text-sm hidden sm:inline">Clear</span>
             </button>
           </div>
 
-          {/* Colors & Stroke Width Row */}
-          <div className="flex gap-4 items-center flex-wrap">
+          {/* Colors & Stroke Width Row - Compact on mobile */}
+          <div className="flex gap-2 md:gap-4 items-center flex-wrap">
             {/* Stroke Color */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-gray-600">Stroke:</span>
-              <div className="flex gap-1">
+            <div className="flex items-center gap-1 md:gap-2">
+              <span className="text-xs font-medium text-gray-600 hidden sm:inline">Stroke:</span>
+              <div className="flex gap-1 overflow-x-auto">
                 {colors.map((color) => (
                   <button
                     key={color}
                     onClick={() => setStrokeColor(color)}
-                    className={`w-6 h-6 rounded border-2 transition-all ${
+                    className={`w-7 h-7 md:w-8 md:h-8 rounded border-2 transition-all flex-shrink-0 touch-manipulation ${
                       strokeColor === color ? 'border-primary-500 scale-110' : 'border-gray-300'
                     }`}
                     style={{ backgroundColor: color }}
@@ -320,15 +344,15 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
             </div>
 
             {/* Stroke Width */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-gray-600">Width:</span>
+            <div className="flex items-center gap-1 md:gap-2">
+              <span className="text-xs font-medium text-gray-600 hidden sm:inline">Width:</span>
               <div className="flex gap-1">
                 {widths.map((w) => (
                   <button
                     key={w}
                     onClick={() => setStrokeWidth(w)}
-                    className={`w-8 h-8 rounded border flex items-center justify-center transition-all ${
-                      strokeWidth === w ? 'border-primary-500 bg-primary-50' : 'border-gray-300 hover:bg-gray-50'
+                    className={`w-7 h-7 md:w-8 md:h-8 rounded border flex items-center justify-center transition-all touch-manipulation ${
+                      strokeWidth === w ? 'border-primary-500 bg-primary-50' : 'border-gray-300 active:bg-gray-50'
                     }`}
                     title={`${w}px`}
                   >
@@ -341,16 +365,16 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               </div>
             </div>
 
-            {/* Fill Style */}
+            {/* Fill Style - Hidden on mobile unless needed */}
             {['rectangle', 'circle'].includes(tool) && (
               <>
-                <div className="w-px h-8 bg-gray-300"></div>
-                <div className="flex items-center gap-2">
+                <div className="w-px h-8 bg-gray-300 hidden md:block"></div>
+                <div className="flex items-center gap-2 w-full md:w-auto">
                   <span className="text-xs font-medium text-gray-600">Fill:</span>
                   <select
                     value={fillStyle}
                     onChange={(e) => setFillStyle(e.target.value as FillStyle)}
-                    className="text-xs border border-gray-300 rounded px-2 py-1"
+                    className="text-xs border border-gray-300 rounded px-2 py-1 touch-manipulation"
                   >
                     <option value="none">None</option>
                     <option value="solid">Solid</option>
@@ -359,11 +383,11 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
                   </select>
                   {fillStyle !== 'none' && (
                     <div className="flex gap-1">
-                      {colors.slice(1).map((color) => (
+                      {colors.slice(1, 6).map((color) => (
                         <button
                           key={color}
                           onClick={() => setFillColor(color)}
-                          className={`w-6 h-6 rounded border-2 transition-all ${
+                          className={`w-7 h-7 rounded border-2 transition-all touch-manipulation ${
                             fillColor === color ? 'border-primary-500 scale-110' : 'border-gray-300'
                           }`}
                           style={{ backgroundColor: color }}
@@ -379,21 +403,22 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         </div>
       )}
 
-      {/* Canvas */}
-      <div className="bg-white rounded-lg shadow-lg p-4">
+      {/* Canvas - Responsive */}
+      <div className="bg-white rounded-lg shadow-lg p-2 md:p-4">
         <div 
-          className="border-4 border-gray-300 rounded-lg overflow-hidden bg-white"
+          className="border-2 md:border-4 border-gray-300 rounded-lg overflow-hidden bg-white mx-auto"
           style={{ 
-            width: width,
-            height: height,
+            width: canvasSize.width,
+            height: canvasSize.height,
             cursor: isDrawer ? 'crosshair' : 'not-allowed',
-            touchAction: 'none'
+            touchAction: 'none',
+            maxWidth: '100%'
           }}
         >
           <Stage
             ref={stageRef}
-            width={width}
-            height={height}
+            width={canvasSize.width}
+            height={canvasSize.height}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
