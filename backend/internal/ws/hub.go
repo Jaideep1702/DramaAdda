@@ -1,9 +1,11 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"sync"
+	"time"
 )
 
 // Hub maintains the set of active clients and rooms
@@ -32,17 +34,60 @@ type Hub struct {
 
 	// mu protects concurrent access to Rooms and Clients maps
 	mu sync.RWMutex
+	
+	// ctx is used for graceful shutdown
+	ctx context.Context
+	
+	// cancel is used to signal shutdown
+	cancel context.CancelFunc
+	
+	// done signals when hub has completely shut down
+	done chan struct{}
+	
+	// roomCleanupTicker periodically cleans up inactive rooms
+	roomCleanupTicker *time.Ticker
 }
 
 // NewHub creates and initializes a new Hub
 func NewHub() *Hub {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Hub{
-		Rooms:      make(map[string]*Room),
-		Clients:    make(map[string]*Client),
-		Register:   make(chan *Client),
-		Unregister: make(chan *Client),
-		Broadcast:  make(chan Message, 256), // Buffered to handle bursts
+		Rooms:             make(map[string]*Room),
+		Clients:           make(map[string]*Client),
+		Register:          make(chan *Client),
+		Unregister:        make(chan *Client),
+		Broadcast:         make(chan Message, 256), // Buffered to handle bursts
+		ctx:               ctx,
+		cancel:            cancel,
+		done:              make(chan struct{}),
+		roomCleanupTicker: time.NewTicker(5 * time.Minute), // Cleanup every 5 minutes
 	}
+}
+
+// Shutdown gracefully shuts down the hub
+func (h *Hub) Shutdown() {
+	log.Println("[HUB] Initiating graceful shutdown...")
+	
+	// Stop accepting new connections
+	h.cancel()
+	
+	// Stop the cleanup ticker
+	if h.roomCleanupTicker != nil {
+		h.roomCleanupTicker.Stop()
+	}
+	
+	// Close all client connections
+	h.mu.Lock()
+	for _, client := range h.Clients {
+		close(client.Send)
+		client.Conn.Close()
+	}
+	h.mu.Unlock()
+	
+	// Wait for hub to finish processing
+	<-h.done
+	
+	log.Println("[HUB] Shutdown complete")
 }
 
 // Run starts the Hub's main loop
@@ -50,9 +95,15 @@ func NewHub() *Hub {
 // This ensures thread-safety without complex locking
 func (h *Hub) Run() {
 	log.Println("[HUB] Starting main loop")
+	defer close(h.done)
 
 	for {
 		select {
+		case <-h.ctx.Done():
+			// Shutdown signal received
+			log.Println("[HUB] Context cancelled, stopping main loop")
+			return
+
 		case client := <-h.Register:
 			// A new client wants to join
 			h.handleRegister(client)
@@ -64,7 +115,50 @@ func (h *Hub) Run() {
 		case message := <-h.Broadcast:
 			// Someone sent a message
 			h.handleBroadcast(message)
+			
+		case <-h.roomCleanupTicker.C:
+			// Periodic cleanup of inactive rooms
+			h.cleanupInactiveRooms()
 		}
+	}
+}
+
+// cleanupInactiveRooms removes rooms that have been empty for too long
+func (h *Hub) cleanupInactiveRooms() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	
+	// In production, you might want to track room creation/last activity time
+	// For now, we just clean up empty rooms
+	emptyRooms := make([]string, 0)
+	for roomID, room := range h.Rooms {
+		room.mu.RLock()
+		isEmpty := len(room.Clients) == 0
+		room.mu.RUnlock()
+		
+		if isEmpty {
+			emptyRooms = append(emptyRooms, roomID)
+		}
+	}
+	
+	// Delete empty rooms
+	for _, roomID := range emptyRooms {
+		room := h.Rooms[roomID]
+		
+		// Cancel any active timers
+		room.mu.Lock()
+		if room.TurnTimer != nil {
+			room.TurnTimer()
+			room.TurnTimer = nil
+		}
+		room.mu.Unlock()
+		
+		delete(h.Rooms, roomID)
+		log.Printf("[HUB] Cleaned up empty room: %s", roomID)
+	}
+	
+	if len(emptyRooms) > 0 {
+		log.Printf("[HUB] Cleanup completed: removed %d empty rooms", len(emptyRooms))
 	}
 }
 
@@ -140,6 +234,14 @@ func (h *Hub) handleUnregister(client *Client) {
 
 		// If room is empty, clean it up
 		if room.IsEmpty() {
+			// Cancel any active timers before deleting room
+			room.mu.Lock()
+			if room.TurnTimer != nil {
+				room.TurnTimer()
+				room.TurnTimer = nil
+			}
+			room.mu.Unlock()
+			
 			delete(h.Rooms, client.RoomID)
 			shouldDeleteRoom = true
 			log.Printf("[HUB] Deleted empty room: %s", client.RoomID)
@@ -149,8 +251,14 @@ func (h *Hub) handleUnregister(client *Client) {
 	// IMPORTANT: Unlock BEFORE broadcasting to avoid deadlock
 	h.mu.Unlock()
 
-	// Close the client's send channel
+	// Close the client's send channel safely
+	// Check if channel is already closed to prevent panic
+	select {
+	case <-client.Send:
+		// Channel already closed
+	default:
 	close(client.Send)
+	}
 
 	// Broadcast leave message if needed
 	if shouldBroadcast && !shouldDeleteRoom {
@@ -313,4 +421,81 @@ func (h *Hub) GetRoom(roomID string) (*Room, bool) {
 	defer h.mu.RUnlock()
 	room, exists := h.Rooms[roomID]
 	return room, exists
+}
+
+// ===== WebRTC Signaling Methods =====
+
+// relayWebRTCOffer sends actor's offer to all guessers
+func (h *Hub) relayWebRTCOffer(room *Room, actorID string, sdp map[string]interface{}) {
+	payload := map[string]interface{}{
+		"type": MsgTypeWebRTCOffer,
+		"sdp":  sdp,
+		"from": actorID,
+	}
+
+	// Send to all clients EXCEPT the actor
+	h.broadcastToRoomExcept(room.ID, actorID, payload)
+	log.Printf("[HUB] Relayed WebRTC offer from %s to guessers in room %s", actorID, room.ID)
+}
+
+// relayWebRTCAnswer sends guesser's answer to actor
+func (h *Hub) relayWebRTCAnswer(room *Room, guesserID string, actorID string, sdp map[string]interface{}) {
+	h.mu.RLock()
+	actor, exists := h.Clients[actorID]
+	h.mu.RUnlock()
+
+	if !exists {
+		log.Printf("[HUB] Cannot relay answer: actor %s not found", actorID)
+		return
+	}
+
+	payload := map[string]interface{}{
+		"type": MsgTypeWebRTCAnswer,
+		"sdp":  sdp,
+		"from": guesserID,
+	}
+
+	messageBytes, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("[HUB] Error marshaling answer: %v", err)
+		return
+	}
+
+	select {
+	case actor.Send <- messageBytes:
+		log.Printf("[HUB] Relayed WebRTC answer from %s to actor %s", guesserID, actorID)
+	default:
+		log.Printf("[HUB] Could not send answer to actor %s, channel full", actorID)
+	}
+}
+
+// relayICECandidate sends ICE candidate to specific peer
+func (h *Hub) relayICECandidate(room *Room, fromID string, toID string, candidate map[string]interface{}) {
+	h.mu.RLock()
+	targetClient, exists := h.Clients[toID]
+	h.mu.RUnlock()
+
+	if !exists {
+		log.Printf("[HUB] Cannot relay ICE: client %s not found", toID)
+		return
+	}
+
+	payload := map[string]interface{}{
+		"type":      MsgTypeICECandidate,
+		"candidate": candidate,
+		"from":      fromID,
+	}
+
+	messageBytes, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("[HUB] Error marshaling ICE candidate: %v", err)
+		return
+	}
+
+	select {
+	case targetClient.Send <- messageBytes:
+		log.Printf("[HUB] Relayed ICE candidate from %s to %s", fromID, toID)
+	default:
+		log.Printf("[HUB] Could not send ICE to %s, channel full", toID)
+	}
 }

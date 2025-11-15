@@ -3,13 +3,15 @@ import { AvatarSelector } from './AvatarSelector';
 
 interface LobbyProps {
   onJoin: (name: string, roomId: string, avatar: string, avatarStyle: string) => void;
+  existingRoomId?: string;
 }
 
-export const Lobby: React.FC<LobbyProps> = ({ onJoin }) => {
+export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
   const [name, setName] = useState('');
-  const [roomId, setRoomId] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState('happy');
   const [selectedAvatarStyle, setSelectedAvatarStyle] = useState('Human');
+  const [showJoinInput, setShowJoinInput] = useState(!!existingRoomId);
+  const [manualRoomId, setManualRoomId] = useState(existingRoomId || '');
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -17,7 +19,9 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin }) => {
       alert('Please enter your name');
       return;
     }
-    const finalRoomId = roomId.trim() || generateRoomId();
+    
+    // If joining manually or via URL, use that room ID. Otherwise, generate new one.
+    const finalRoomId = manualRoomId.trim() || existingRoomId || generateRoomId();
     onJoin(name.trim(), finalRoomId, selectedAvatar, selectedAvatarStyle);
   };
 
@@ -31,82 +35,171 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin }) => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 p-4">
-      <div className="card w-full max-w-md shadow-2xl">
-        <div className="text-center mb-6">
-          <h1 className="text-5xl font-bold text-gray-800 mb-3 tracking-tight">
-            🎭 DamSharas Online
-          </h1>
-          <p className="text-gray-600 text-lg font-medium">Real-time Multiplayer Charades</p>
+    <div className="min-h-screen flex items-center justify-center bg-comic-white p-4 relative overflow-hidden">
+      {/* Comic halftone background */}
+      <div className="absolute inset-0 comic-bg opacity-10"></div>
+      
+      {/* Bollywood Action Words Decorations */}
+      <div className="absolute top-10 left-10 action-word text-5xl animate-bounce hidden lg:block">
+        धमाल!
+      </div>
+      
+      <div className="absolute top-32 right-20 action-word text-4xl animate-pulse hidden lg:block" style={{color: '#0000ff'}}>
+        MASTI!
+      </div>
+      
+      <div className="absolute bottom-32 left-20 action-word text-5xl animate-pulse hidden lg:block" style={{color: '#ffff00', textShadow: '3px 3px 0 #000000, -1px -1px 0 #000000, 1px -1px 0 #000000, -1px 1px 0 #000000, 1px 1px 0 #000000'}}>
+        नटरंग!
+      </div>
+      
+      <div className="absolute bottom-10 right-10 action-word text-6xl animate-bounce hidden lg:block" style={{color: '#ff0000'}}>
+        DHAMAKA!
+      </div>
+      
+      <div className="absolute top-1/3 left-5 action-word text-4xl animate-pulse hidden lg:block" style={{color: '#0000ff'}}>
+        झकास!
+      </div>
+      
+      <div className="absolute top-2/3 right-5 action-word text-4xl animate-pulse hidden lg:block" style={{color: '#ffff00', textShadow: '3px 3px 0 #000000, -1px -1px 0 #000000, 1px -1px 0 #000000, -1px 1px 0 #000000, 1px 1px 0 #000000'}}>
+        फटाफट!
+      </div>
+      
+      {/* Main container - Single screen, no scroll */}
+      <div className="w-full max-w-6xl relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-4">
+        
+        {/* LEFT SIDE - Multi-language Title */}
+        <div className="lg:col-span-2 card flex flex-col justify-center h-full">
+          <div className="text-center mb-4">
+            {/* Multi-language title stack with animation */}
+            <div className="space-y-1 mb-3">
+              <h1 className="text-4xl md:text-5xl font-bang font-bold text-comic-red transform -rotate-2 animate-bounce-in">
+                दमश्शरस!
+              </h1>
+              <h2 className="text-2xl md:text-3xl font-bang font-bold text-comic-blue transform rotate-1 animate-fade-in">
+                DAMSHARAS!
+              </h2>
+              <h2 className="text-2xl md:text-3xl font-bang font-bold text-black transform -rotate-1 animate-slide-up">
+                தமாஷா! • ದಮಶರಾಸ್! • दमश्शरस
+              </h2>
+              <h2 className="text-xl md:text-2xl font-bang font-bold text-gray-700 transform rotate-1 animate-fade-in">
+                দামশারাস • ਦਮਸ਼ਰਸ • ডামশাৰাস
+              </h2>
+            </div>
+            <p className="text-black text-lg font-comic font-bold border-4 border-black bg-comic-yellow inline-block px-4 py-2 transform rotate-1 shadow-comic animate-pop">
+              India's Bollywood Charades!
+            </p>
+          </div>
+
+          <form onSubmit={handleJoin} className="space-y-4">
+            <div>
+              <label htmlFor="name" className="block text-base font-bang font-bold text-black mb-2 uppercase tracking-wider">
+                Your Name
+              </label>
+              <input
+                id="name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your name"
+                className="input-field font-bold"
+                autoComplete="off"
+                maxLength={20}
+                required
+              />
+            </div>
+
+            {/* Show room ID input if manually joining */}
+            {showJoinInput && (
+              <div>
+                <label htmlFor="roomId" className="block text-base font-bang font-bold text-black mb-2 uppercase tracking-wider">
+                  Room Code
+                </label>
+                <input
+                  id="roomId"
+                  type="text"
+                  value={manualRoomId}
+                  onChange={(e) => setManualRoomId(e.target.value.toUpperCase())}
+                  placeholder="Enter room code"
+                  className="input-field tracking-widest font-bold"
+                  autoComplete="off"
+                  maxLength={10}
+                  required
+                />
+              </div>
+            )}
+
+            {/* Show room ID badge if joining via URL */}
+            {existingRoomId && !showJoinInput && (
+              <div className="p-4 card-yellow rounded-xl">
+                <p className="text-sm font-bang text-black uppercase mb-1">Joining Room:</p>
+                <p className="text-2xl font-bang text-comic-red tracking-widest">{existingRoomId}</p>
+              </div>
+            )}
+
+            {/* Toggle between Create and Join */}
+            {!existingRoomId && (
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowJoinInput(false);
+                    setManualRoomId('');
+                  }}
+                  className={`flex-1 py-3 rounded-xl font-bang text-lg uppercase border-4 border-black transition-all ${
+                    !showJoinInput
+                      ? 'bg-comic-yellow text-black shadow-comic'
+                      : 'bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  ✨ Create
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowJoinInput(true)}
+                  className={`flex-1 py-3 rounded-xl font-bang text-lg uppercase border-4 border-black transition-all ${
+                    showJoinInput
+                      ? 'bg-comic-blue text-white shadow-comic'
+                      : 'bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  🚪 Join
+                </button>
+              </div>
+            )}
+
+            <button type="submit" className="btn-primary w-full comic-zoom text-2xl py-5 font-bold">
+              {showJoinInput || existingRoomId ? '🚪 JOIN ROOM!' : '✨ CREATE ROOM!'}
+            </button>
+          </form>
+
+          {/* Compact How to Play */}
+          <div className="mt-4 p-4 card-blue rounded-xl">
+            <h3 className="font-bang font-bold text-black mb-2 text-center text-xl uppercase">How to Play</h3>
+            <ul className="text-sm text-black space-y-1 font-comic font-bold">
+              <li className="flex items-start">
+                <span className="mr-2 text-xl font-bold">💥</span>
+                <span className="font-bold">
+                  {showJoinInput || existingRoomId
+                    ? 'Enter name & code • Join room • Play!' 
+                    : 'Create room • Copy Room ID • Share link!'}
+                </span>
+              </li>
+            </ul>
+          </div>
         </div>
 
-        <form onSubmit={handleJoin} className="space-y-5">
-          <div>
-            <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-2">
-              Your Name
-            </label>
-            <input
-              id="name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter your name"
-              className="input-field text-lg"
-              autoComplete="off"
-              maxLength={20}
-              required
+        {/* RIGHT SIDE - Optional Avatar Selection */}
+        <div className="lg:col-span-1 card flex flex-col">
+          <h3 className="text-xl font-bang font-bold text-black mb-3 text-center uppercase tracking-wider">
+            Pick Avatar (Optional)
+          </h3>
+          <div className="flex-1 overflow-hidden">
+            <AvatarSelector 
+              onSelect={handleAvatarSelect}
+              initialSeed={selectedAvatar}
+              initialStyle={selectedAvatarStyle}
             />
           </div>
-
-          {/* Avatar Selection */}
-          <AvatarSelector 
-            onSelect={handleAvatarSelect}
-            initialSeed={selectedAvatar}
-            initialStyle={selectedAvatarStyle}
-          />
-
-          <div>
-            <label htmlFor="roomId" className="block text-sm font-semibold text-gray-700 mb-2">
-              Room ID
-              <span className="text-gray-500 text-xs ml-2 font-normal">(leave empty to create new)</span>
-            </label>
-            <input
-              id="roomId"
-              type="text"
-              value={roomId}
-              onChange={(e) => setRoomId(e.target.value.toUpperCase())}
-              placeholder="Enter room ID or leave empty"
-              className="input-field text-lg tracking-wider"
-              autoComplete="off"
-              maxLength={10}
-            />
-          </div>
-
-          <button type="submit" className="btn-primary w-full text-lg py-3 font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-105">
-            {roomId ? '🚪 Join Room' : '✨ Create Room'}
-          </button>
-        </form>
-
-        <div className="mt-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl border border-purple-200">
-          <h3 className="font-bold text-gray-800 mb-2 text-center">🎮 How to Play</h3>
-          <ul className="text-sm text-gray-700 space-y-1.5">
-            <li className="flex items-start">
-              <span className="mr-2">🎯</span>
-              <span>Create or join a room with friends</span>
-            </li>
-            <li className="flex items-start">
-              <span className="mr-2">🎨</span>
-              <span>Draw the word on canvas (or act it out!)</span>
-            </li>
-            <li className="flex items-start">
-              <span className="mr-2">🤔</span>
-              <span>Guess what others are acting</span>
-            </li>
-            <li className="flex items-start">
-              <span className="mr-2">🏆</span>
-              <span>Most points wins the game!</span>
-            </li>
-          </ul>
         </div>
       </div>
     </div>

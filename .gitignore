@@ -1,0 +1,48 @@
+# Backend
+backend/bin/
+backend/server
+backend/tmp/
+*.exe
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/.env.production.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+*.bak
+
+# Build artifacts
+*.so
+*.dylib
+*.dll
+
+# Test coverage
+*.out
+coverage.html
+
+# Logs
+*.log
+logs/
+
+# Environment files (keep .env.example if you have one)
+.env
+.env.local
+.env.*.local
+
+# Temporary files
+tmp/
+temp/
+

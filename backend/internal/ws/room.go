@@ -91,6 +91,19 @@ type Room struct {
 	// HostID is the ID of the room host (first player who joined)
 	HostID string
 
+	// === WebRTC Video State ===
+	// VideoModeEnabled indicates if the actor is using video instead of drawing
+	VideoModeEnabled bool
+
+	// VideoModeStartTime tracks when video mode was enabled
+	VideoModeStartTime time.Time
+
+	// PeerConnections tracks which guessers have established P2P with actor
+	PeerConnections map[string]bool // guesserID -> connected
+
+	// GameMode determines what acting methods are available ("canvas", "video", "both")
+	GameMode string
+
 	// mu protects concurrent access to all room fields
 	// When adding/removing clients or updating game state, we need to lock
 	mu sync.RWMutex
@@ -122,6 +135,11 @@ func NewRoom(id string) *Room {
 		Scores:           make(map[string]int),
 		PlayersReady:     make(map[string]bool),
 		HostID:           "", // Will be set when first player joins
+		
+		// WebRTC state
+		VideoModeEnabled: false,
+		PeerConnections:  make(map[string]bool),
+		GameMode:         "both", // Default: allow both video and canvas
 	}
 }
 
@@ -417,4 +435,62 @@ func (r *Room) GetTimeRemaining() int {
 	}
 
 	return remaining
+}
+
+// ===== WebRTC Video Mode Methods =====
+
+// SetVideoMode enables/disables video mode for the current turn
+func (r *Room) SetVideoMode(enabled bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.VideoModeEnabled = enabled
+	if enabled {
+		r.VideoModeStartTime = time.Now()
+		log.Printf("[ROOM %s] Video mode ENABLED", r.ID)
+	} else {
+		log.Printf("[ROOM %s] Video mode DISABLED", r.ID)
+	}
+}
+
+// IsVideoModeEnabled returns whether video mode is active
+func (r *Room) IsVideoModeEnabled() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	return r.VideoModeEnabled
+}
+
+// SetPeerConnected marks a guesser as connected to actor via P2P
+func (r *Room) SetPeerConnected(guesserID string, connected bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.PeerConnections[guesserID] = connected
+	log.Printf("[ROOM %s] Peer %s connection: %v", r.ID, guesserID, connected)
+}
+
+// GetConnectedPeersCount returns the number of guessers connected via P2P
+func (r *Room) GetConnectedPeersCount() int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	count := 0
+	for _, connected := range r.PeerConnections {
+		if connected {
+			count++
+		}
+	}
+	return count
+}
+
+// ResetVideoMode resets video mode state for a new turn
+func (r *Room) ResetVideoMode() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.VideoModeEnabled = false
+	r.VideoModeStartTime = time.Time{}
+	r.PeerConnections = make(map[string]bool)
+	log.Printf("[ROOM %s] Video mode state reset", r.ID)
 }

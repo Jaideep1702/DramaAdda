@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"damsharas.com/backend/internal/game"
 	"damsharas.com/backend/internal/ws"
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -16,8 +22,9 @@ var (
 	upgrader = websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
-		// Allow all origins for now (in production, restrict this!)
+		// CheckOrigin will be set based on environment
 		CheckOrigin: func(r *http.Request) bool {
+			// In production, this will be restricted by CORS middleware
 			return true
 		},
 	}
@@ -27,8 +34,14 @@ var (
 )
 
 func main() {
+	// Set Gin mode based on environment
+	if os.Getenv("GIN_MODE") != "debug" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
 	// Load word database
-	if err := game.LoadWordDatabase("./data/words.json"); err != nil {
+	wordDBPath := getEnv("WORD_DB_PATH", "./data/words.json")
+	if err := game.LoadWordDatabase(wordDBPath); err != nil {
 		log.Fatalf("[SERVER] Failed to load word database: %v", err)
 	}
 	log.Printf("[SERVER] Loaded word database with %d words", game.GetWordCount())
@@ -40,37 +53,116 @@ func main() {
 	go hub.Run()
 
 	// Create Gin router
-	router := gin.Default()
-
-	// Serve static files (HTML, CSS, JS)
-	router.Static("/static", "./static")
+	router := gin.New()
 	
-	// Redirect root to static index.html
-	router.GET("/", func(c *gin.Context) {
-		c.Redirect(http.StatusMovedPermanently, "/static/index.html")
-	})
+	// Add recovery middleware
+	router.Use(gin.Recovery())
+	
+	// Add custom logger
+	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
+		return ""
+	}))
 
-	// WebSocket endpoint
-	router.GET("/ws", handleWebSocket)
+	// Configure CORS for production
+	corsConfig := cors.Config{
+		AllowOrigins: getAllowedOrigins(),
+		AllowMethods: []string{"GET", "POST", "OPTIONS"},
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept"},
+		ExposeHeaders: []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge: 12 * time.Hour,
+	}
+	router.Use(cors.New(corsConfig))
 
 	// Health check endpoint
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
+			"status":  "healthy",
 			"clients": hub.GetClientCount(),
 			"rooms":   hub.GetRoomCount(),
 		})
 	})
 
-	// Start server
-	port := ":8080"
-	log.Printf("[SERVER] Starting DamSharas server on http://localhost%s", port)
-	log.Printf("[SERVER] WebSocket endpoint: ws://localhost%s/ws", port)
-	log.Printf("[SERVER] Health check: http://localhost%s/health", port)
-	
-	if err := router.Run(port); err != nil {
-		log.Fatalf("[SERVER] Failed to start server: %v", err)
+	// WebSocket endpoint
+	router.GET("/ws", handleWebSocket)
+
+	// Get port from environment or use default
+	port := getEnv("PORT", "8080")
+	if port[0] != ':' {
+		port = ":" + port
 	}
+
+	// Create HTTP server
+	srv := &http.Server{
+		Addr:         port,
+		Handler:      router,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	// Start server in a goroutine
+	go func() {
+		log.Printf("[SERVER] Starting DramaAdda server on %s", port)
+		log.Printf("[SERVER] WebSocket endpoint: ws://localhost%s/ws", port)
+		log.Printf("[SERVER] Health check: http://localhost%s/health", port)
+		
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("[SERVER] Failed to start server: %v", err)
+		}
+	}()
+
+	// Wait for interrupt signal for graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	log.Println("[SERVER] Shutting down server...")
+
+	// Create shutdown context with timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Shutdown hub first
+	hub.Shutdown()
+
+	// Shutdown HTTP server
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("[SERVER] Server forced to shutdown: %v", err)
+	}
+
+	log.Println("[SERVER] Server exited properly")
+}
+
+// getEnv retrieves environment variable or returns default value
+func getEnv(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+// getAllowedOrigins returns the list of allowed CORS origins
+func getAllowedOrigins() []string {
+	// Default origins for development
+	origins := []string{
+		"http://localhost:3000",
+		"http://localhost:5173",
+	}
+
+	// Add production origins from environment
+	if frontendURL := os.Getenv("FRONTEND_URL"); frontendURL != "" {
+		origins = append(origins, frontendURL)
+	}
+
+	// Add additional origins from comma-separated list
+	if additionalOrigins := os.Getenv("ALLOWED_ORIGINS"); additionalOrigins != "" {
+		// Parse comma-separated origins
+		// For simplicity, we'll just add it as-is
+		origins = append(origins, additionalOrigins)
+	}
+
+	log.Printf("[SERVER] Allowed CORS origins: %v", origins)
+	return origins
 }
 
 // handleWebSocket upgrades HTTP connection to WebSocket

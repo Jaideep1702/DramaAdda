@@ -4,8 +4,8 @@ import type { GameRoomState, DrawPoint } from '../types/game';
 import { Leaderboard } from './Leaderboard';
 import { ChatBox } from './ChatBox';
 import { PlayerAvatar } from './PlayerAvatar';
-import { DrawingCanvas } from './DrawingCanvas';
 import { ActorView } from './ActorView';
+import { GuesserView } from './GuesserView';
 
 interface GameRoomProps {
   roomId: string;
@@ -37,11 +37,14 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   });
 
   const [currentHint, setCurrentHint] = useState<string>('');
+  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
+  const [isSelectingGenre, setIsSelectingGenre] = useState<boolean>(false);
+  const [actorId, setActorId] = useState<string>('');
+  const [isVideoMode, setIsVideoMode] = useState<boolean>(false);
+  const [gameMode, setGameMode] = useState<'canvas' | 'video' | 'both'>('both');
   const [remoteStrokes, setRemoteStrokes] = useState<any[]>([]);
   const [remoteShapes, setRemoteShapes] = useState<any[]>([]);
   const [activeRemoteStrokes, setActiveRemoteStrokes] = useState<Map<string, any>>(new Map());
-  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
-  const [isSelectingGenre, setIsSelectingGenre] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const strokeTimersRef = useRef<Map<string, number>>(new Map());
@@ -114,13 +117,19 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
         addMessage('system', message.message);
         break;
       case 'draw_batch':
-        handleDrawBatch(message);
+        if (gameMode !== 'video') {
+          handleDrawBatch(message);
+        }
         break;
       case 'draw_clear':
-        handleDrawClear();
+        if (gameMode !== 'video') {
+          handleDrawClear();
+        }
         break;
       case 'draw_shape':
-        handleDrawShape(message);
+        if (gameMode !== 'video') {
+          handleDrawShape(message);
+        }
         break;
       case 'genre_list':
         setAvailableGenres(message.genres || []);
@@ -132,6 +141,17 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           addMessage('system', message.message);
         }
         setIsSelectingGenre(false);
+        break;
+      case 'video_mode_changed':
+        console.log('[GameRoom] Video mode changed:', message);
+        setIsVideoMode(message.enabled || false);
+        setActorId(message.actorId || '');
+        break;
+      case 'game_config':
+        console.log('[GameRoom] Game config received:', message);
+        if (message.game_mode) {
+          setGameMode(message.game_mode);
+        }
         break;
     }
   };
@@ -171,6 +191,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   };
 
   const handleTurnStart = (message: any) => {
+    console.log('[GameRoom] handleTurnStart:', message);
     const isActor = message.actor_name === userName;
     setState(prev => ({
       ...prev,
@@ -180,11 +201,14 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       timeLeft: message.duration,
     }));
     setCurrentHint(''); // Reset hint for new turn
+    setIsSelectingGenre(false); // Reset genre selection
+    setIsVideoMode(false); // Reset video mode for new turn
+    const newActorId = message.actor_id || '';
+    console.log('[GameRoom] Setting actorId to:', newActorId);
+    setActorId(newActorId); // Set actor ID for guessers
     setRemoteStrokes([]); // Clear canvas for new turn
     setRemoteShapes([]); // Clear shapes for new turn
     setActiveRemoteStrokes(new Map()); // Clear active strokes
-    setIsSelectingGenre(false); // Reset genre selection
-    // Clear all timers
     strokeTimersRef.current.forEach((timer) => clearTimeout(timer));
     strokeTimersRef.current.clear();
     addMessage('game', `Round ${message.round}/${message.total_rounds}: ${message.actor_name} is acting!`);
@@ -228,11 +252,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       leaderboard: message.leaderboard || [],
     }));
     addMessage('game', message.message);
-    
-    // Show alert after a short delay
-    setTimeout(() => {
-      alert('🎮 Game Over!\n\nCheck the final leaderboard below.\n\nThe room will return to lobby in 10 seconds.');
-    }, 500);
+    // Removed alert() - now showing in-app UI with leaderboard
   };
 
   const handlePlayAgain = () => {
@@ -242,7 +262,6 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   };
 
   const handleDrawBatch = (message: any) => {
-    // Accumulate points into active stroke for this player
     const points = message.points as DrawPoint[];
     const flatPoints = points.flatMap((p: DrawPoint) => [p.x, p.y]);
     const playerId = message.playerId;
@@ -252,13 +271,11 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       const existingStroke = newStrokes.get(playerId);
       
       if (existingStroke) {
-        // Append points to existing stroke
         newStrokes.set(playerId, {
           ...existingStroke,
           points: [...existingStroke.points, ...flatPoints],
         });
       } else {
-        // Start new stroke
         newStrokes.set(playerId, {
           id: playerId + '-' + Date.now(),
           points: flatPoints,
@@ -272,20 +289,16 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       return newStrokes;
     });
     
-    // Clear existing timer for this player
     const existingTimer = strokeTimersRef.current.get(playerId);
     if (existingTimer) {
       clearTimeout(existingTimer);
     }
     
-    // Set new timer to finalize stroke after 200ms of no activity
     const timer = window.setTimeout(() => {
       setActiveRemoteStrokes((prevStrokes) => {
         const stroke = prevStrokes.get(playerId);
         if (stroke) {
-          // Move to completed strokes
           setRemoteStrokes((prev) => [...prev, stroke]);
-          // Remove from active
           const newStrokes = new Map(prevStrokes);
           newStrokes.delete(playerId);
           strokeTimersRef.current.delete(playerId);
@@ -302,7 +315,6 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     setRemoteStrokes([]);
     setRemoteShapes([]);
     setActiveRemoteStrokes(new Map());
-    // Clear all timers
     strokeTimersRef.current.forEach((timer) => clearTimeout(timer));
     strokeTimersRef.current.clear();
   };
@@ -312,28 +324,6 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     if (shape) {
       setRemoteShapes((prev) => [...prev, shape]);
     }
-  };
-
-  const handleStrokeBatch = (points: DrawPoint[]) => {
-    wsService.send({
-      type: 'draw_batch',
-      points: points,
-    });
-  };
-
-  const handleShapeAdd = (shape: any) => {
-    wsService.send({
-      type: 'draw_shape',
-      shape: shape,
-    });
-  };
-
-  const handleCanvasClear = () => {
-    setRemoteStrokes([]);
-    setRemoteShapes([]);
-    wsService.send({
-      type: 'clear_canvas',
-    });
   };
 
   const addMessage = (type: any, content: string, senderName?: string, isOwn?: boolean, senderAvatar?: string, senderAvatarStyle?: string, senderScore?: number) => {
@@ -362,7 +352,10 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   };
 
   const handleStartGame = () => {
-    wsService.send({ type: 'start_game' });
+    wsService.send({ 
+      type: 'start_game',
+      game_mode: gameMode
+    });
   };
 
   const handleSendMessage = (message: string) => {
@@ -380,38 +373,75 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     setIsSelectingGenre(false);
   };
 
+  const handleCopyRoomId = () => {
+    navigator.clipboard.writeText(roomId).then(() => {
+      addMessage('system', '📋 Room ID copied to clipboard!');
+    }).catch(() => {
+      addMessage('system', '❌ Failed to copy room ID');
+    });
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 p-2">
-      <div className="max-w-7xl mx-auto">
-        {/* Header - Sleek & Compact */}
-        <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg mb-2 py-2 px-4 border border-white/20">
+    <div className="min-h-screen bg-comic-white p-2 relative overflow-hidden">
+      {/* Comic halftone background */}
+      <div className="absolute inset-0 comic-bg opacity-5"></div>
+      
+      {/* Bollywood Action Words scattered across screen */}
+      <div className="absolute top-5 left-5 action-word text-3xl animate-bounce hidden xl:block" style={{color: '#ff0000'}}>
+        जबरदस्त!
+      </div>
+      
+      <div className="absolute top-20 right-10 action-word text-4xl animate-pulse hidden xl:block" style={{color: '#0000ff'}}>
+        GOLMAAL!
+      </div>
+      
+      <div className="absolute bottom-20 left-10 action-word text-3xl animate-pulse hidden xl:block" style={{color: '#ffff00', textShadow: '3px 3px 0 #000000, -1px -1px 0 #000000, 1px -1px 0 #000000, -1px 1px 0 #000000, 1px 1px 0 #000000'}}>
+        धमाकेदार!
+      </div>
+      
+      <div className="absolute bottom-5 right-5 action-word text-3xl animate-bounce hidden xl:block" style={{color: '#ff0000'}}>
+        MASTI!
+      </div>
+      
+      <div className="max-w-[95%] xl:max-w-[90%] mx-auto relative z-10">
+        {/* Header - Comic Style */}
+        <div className="comic-header rounded-xl mb-2 py-3 px-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="relative">
                 <PlayerAvatar 
                   seed={`${userAvatar}-${userAvatarStyle}`}
-                  size={48}
-                  className="ring-4 ring-purple-500 ring-offset-2"
+                  size={52}
+                  className="ring-4 ring-black"
                 />
-                <div className="absolute -bottom-1 -right-1 bg-green-500 w-4 h-4 rounded-full border-2 border-white"></div>
+                <div className="absolute -bottom-1 -right-1 bg-green-500 w-5 h-5 rounded-full border-2 border-black"></div>
               </div>
               <div>
-                <h1 className="text-xl font-bold text-gray-800 tracking-tight">🎭 DamSharas</h1>
-                <p className="text-xs text-gray-600 flex items-center gap-2">
-                  <span className="font-semibold text-purple-600">{roomId}</span>
-                  <span className="text-gray-400">|</span>
-                  <span className="font-semibold">{userName}</span>
-                  <span className="text-gray-400">|</span>
-                  <span className="font-bold text-green-600">{state.userScore} pts</span>
-                  <span className="text-gray-400">|</span>
+                <h1 className="text-xl md:text-2xl font-bang font-bold text-black tracking-tight">
+                  <span className="text-comic-blue transform rotate-1 inline-block">DAMSHARAS!</span>
+                </h1>
+                <p className="text-sm text-black flex items-center gap-2 font-comic font-bold">
+                  <span className="bg-white px-2 py-0.5 rounded border-2 border-black">{roomId}</span>
+                  <button
+                    onClick={handleCopyRoomId}
+                    className="hover:bg-red-500 hover:text-white rounded px-2 py-0.5 transition-all border-2 border-black"
+                    title="Copy Room ID"
+                  >
+                    📋
+                  </button>
+                  <span className="text-black">•</span>
+                  <span>{userName}</span>
+                  <span className="text-black">•</span>
+                  <span className="bg-comic-red text-white px-2 py-0.5 rounded border-2 border-black">{state.userScore} PTS</span>
+                  <span className="text-black">•</span>
                   <span>{state.playerCount} 👥</span>
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${state.isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
-              <span className="text-xs font-medium text-gray-600">
-                {state.isConnected ? 'Live' : 'Offline'}
+            <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-lg border-2 border-black shadow-comic">
+              <div className={`w-3 h-3 rounded-full border-2 border-black ${state.isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+              <span className="text-sm font-bang text-black uppercase">
+                {state.isConnected ? 'LIVE!' : 'OFFLINE'}
               </span>
             </div>
           </div>
@@ -419,41 +449,105 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
 
         {/* Game Controls (Lobby) */}
         {state.gameState === 'LOBBY' && (
-          <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg p-6 mb-2">
+          <div className="card mb-2">
             <div className="text-center space-y-4">
               <div>
-                <h2 className="text-2xl font-bold text-gray-800 mb-2">Waiting for players...</h2>
-                <p className="text-sm text-gray-500">Get ready for an epic charades battle!</p>
+                <h2 className="text-4xl font-bang text-black mb-2 transform -rotate-2">WAITING FOR PLAYERS...</h2>
+                <p className="text-lg text-black font-comic font-bold">Get ready for epic charades action! 💥</p>
               </div>
+              
+              {/* Game Mode Selection */}
+              {state.isHost && (
+                <div className="mb-4">
+                  <h3 className="text-2xl font-bang text-black mb-3 uppercase tracking-wider">Choose Your Mode:</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <button
+                      onClick={() => setGameMode('canvas')}
+                      className={`p-6 rounded-xl border-4 border-black transition-all comic-zoom ${
+                        gameMode === 'canvas'
+                          ? 'bg-comic-yellow shadow-comic-lg scale-105'
+                          : 'bg-white shadow-comic hover:shadow-comic-lg'
+                      }`}
+                    >
+                      <div className="text-5xl mb-3">🎨</div>
+                      <div className="font-bang text-xl text-black mb-2 uppercase">Drawing Only</div>
+                      <div className="text-sm text-black font-comic font-bold">Classic canvas action!</div>
+                    </button>
+                    
+                    <button
+                      onClick={() => setGameMode('video')}
+                      className={`p-6 rounded-xl border-4 border-black transition-all comic-zoom ${
+                        gameMode === 'video'
+                          ? 'bg-comic-blue text-white shadow-comic-lg scale-105'
+                          : 'bg-white shadow-comic hover:shadow-comic-lg'
+                      }`}
+                    >
+                      <div className="text-5xl mb-3">📹</div>
+                      <div className={`font-bang text-xl mb-2 uppercase ${gameMode === 'video' ? 'text-white' : 'text-black'}`}>Video Only</div>
+                      <div className={`text-sm font-comic font-bold ${gameMode === 'video' ? 'text-white' : 'text-black'}`}>Act with camera!</div>
+                    </button>
+                    
+                    <button
+                      onClick={() => setGameMode('both')}
+                      className={`p-6 rounded-xl border-4 border-black transition-all comic-zoom ${
+                        gameMode === 'both'
+                          ? 'bg-comic-red text-white shadow-comic-lg scale-105'
+                          : 'bg-white shadow-comic hover:shadow-comic-lg'
+                      }`}
+                    >
+                      <div className="text-5xl mb-3">🎬</div>
+                      <div className={`font-bang text-xl mb-2 uppercase ${gameMode === 'both' ? 'text-white' : 'text-black'}`}>Both Modes!</div>
+                      <div className={`text-sm font-comic font-bold ${gameMode === 'both' ? 'text-white' : 'text-black'}`}>Video + Drawing = BOOM!</div>
+                    </button>
+                  </div>
+                </div>
+              )}
+              
+              {!state.isHost && (
+                <div className="p-5 card-yellow rounded-xl">
+                  <p className="text-base text-black font-comic font-bold">
+                    <span className="font-bang text-lg">CURRENT MODE:</span>{' '}
+                    <span className="inline-flex items-center gap-2 font-bang text-xl">
+                      {gameMode === 'canvas' && '🎨 DRAWING ONLY'}
+                      {gameMode === 'video' && '📹 VIDEO ONLY'}
+                      {gameMode === 'both' && '🎬 BOTH MODES!'}
+                    </span>
+                  </p>
+                  <p className="text-sm text-black font-comic mt-2">Host will choose the acting mode</p>
+                </div>
+              )}
+              
               <div className="flex justify-center gap-4">
                 <button
                   onClick={handleToggleReady}
                   className={`${
                     state.isReady 
-                      ? 'bg-green-500 hover:bg-green-600 text-white' 
-                      : 'bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white'
-                  } min-w-[140px] py-3 px-6 rounded-xl font-bold shadow-lg hover:shadow-xl transition-all transform hover:scale-105`}
+                      ? 'btn-blue' 
+                      : 'btn-primary'
+                  } min-w-[160px] comic-zoom`}
                 >
-                  {state.isReady ? '✓ Ready!' : 'Ready Up'}
+                  {state.isReady ? '✓ READY!' : 'READY UP!'}
                 </button>
                 {state.isHost && (
                   <button
                     onClick={handleStartGame}
-                    className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white min-w-[140px] py-3 px-6 rounded-xl font-bold shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+                    className="btn-secondary min-w-[160px] comic-zoom disabled:opacity-50 disabled:cursor-not-allowed"
                     disabled={!state.isReady || state.playerCount < 2}
                   >
-                    🎮 Start Game
+                    🎮 START!
                   </button>
                 )}
               </div>
               {state.playerCount < 2 && (
-                <p className="text-sm text-orange-600 font-medium">⚠️ Need at least 2 players to start</p>
+                <div className="inline-block bg-comic-red text-white px-6 py-3 rounded-xl border-4 border-black shadow-comic-lg animate-bounce">
+                  <p className="font-bang text-lg uppercase">⚠️ Need 2+ Players!</p>
+                </div>
               )}
             </div>
           </div>
         )}
 
-        {/* Actor View - Genre Selection or Drawing */}
+        {/* Actor View - Genre Selection or Acting with Video/Drawing */}
         {state.gameState === 'PLAYING' && state.isActor && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
             <div className="lg:col-span-2">
@@ -464,36 +558,20 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
                   onGenreSelect={handleGenreSelect}
                   availableGenres={availableGenres}
                   isSelectingGenre={true}
+                  roomId={state.roomId}
+                  userId={state.userId}
+                  gameMode={gameMode}
                 />
               ) : state.currentWord ? (
-                <>
-                  <div className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl shadow-lg p-4 mb-2">
-                    <div className="text-center text-white">
-                      <div className="text-xs font-semibold mb-1 uppercase tracking-wider">🎬 Your Word</div>
-                      <div className="text-3xl font-black mb-1 tracking-tight drop-shadow-lg">{state.currentWord}</div>
-                      <div className="text-sm font-medium flex items-center justify-center gap-2">
-                        <span>⏱️</span>
-                        <span className="font-bold text-lg">{state.timeLeft}s</span>
-                        <span>remaining</span>
-                      </div>
-                    </div>
-                  </div>
-                  <DrawingCanvas
-                    width={Math.min(800, window.innerWidth - 40)}
-                    height={450}
-                    isDrawer={true}
-                    onStrokeBatch={handleStrokeBatch}
-                    onShapeAdd={handleShapeAdd}
-                    onClear={handleCanvasClear}
-                    remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
-                    remoteShapes={remoteShapes}
-                  />
-                </>
-              ) : (
-                <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg p-6">
-                  <p className="text-center text-gray-600">Waiting for your word...</p>
-                </div>
-              )}
+                <ActorView
+                  word={state.currentWord}
+                  timeLeft={state.timeLeft}
+                  isSelectingGenre={false}
+                  roomId={state.roomId}
+                  userId={state.userId}
+                  gameMode={gameMode}
+                />
+              ) : null}
             </div>
             
             {/* Right: Chat */}
@@ -508,30 +586,20 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           </div>
         )}
 
-        {/* Guesser View with Drawing Canvas - Compact Layout */}
+        {/* Guesser View with Video/Drawing - Compact Layout */}
         {state.gameState === 'PLAYING' && !state.isActor && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
-            {/* Left: Hint + Canvas */}
+            {/* Left: GuesserView (with hint, timer, video/drawing) */}
             <div className="lg:col-span-2">
-              <div className="bg-gradient-to-r from-indigo-500 to-purple-500 rounded-xl shadow-lg p-4 mb-2">
-                <div className="text-center text-white">
-                  <div className="text-sm font-medium mb-1">
-                    🎭 <span className="font-bold">{state.actorName}</span> is acting!
-                  </div>
-                  <div className="text-2xl font-black mb-1 tracking-wide drop-shadow-lg">
-                    {currentHint || '🤔 Watch carefully and guess!'}
-                  </div>
-                  <div className="text-sm font-medium flex items-center justify-center gap-2">
-                    <span>⏱️</span>
-                    <span className="font-bold text-lg">{state.timeLeft}s</span>
-                    <span>remaining</span>
-                  </div>
-                </div>
-              </div>
-              <DrawingCanvas
-                width={Math.min(800, window.innerWidth - 40)}
-                height={450}
-                isDrawer={false}
+              <GuesserView
+                actorName={state.actorName || ''}
+                actorId={actorId}
+                timeLeft={state.timeLeft}
+                hint={currentHint}
+                roomId={state.roomId}
+                userId={state.userId}
+                isVideoMode={isVideoMode}
+                gameMode={gameMode}
                 remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
                 remoteShapes={remoteShapes}
               />

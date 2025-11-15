@@ -25,10 +25,22 @@ class WebSocketService {
 
     return new Promise((resolve, reject) => {
       try {
-        const host = window.location.hostname;
-        // Default to port 8080 for WebSocket backend
-        const port = '8080';
-        let wsUrl = `ws://${host}:${port}/ws?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
+        // Get WebSocket URL from environment or construct from window location
+        let wsUrl: string;
+        
+        // Check if we have an environment variable for the WebSocket URL
+        const envWsUrl = import.meta.env.VITE_WS_URL;
+        
+        if (envWsUrl) {
+          // Use the environment variable (for production)
+          wsUrl = `${envWsUrl}?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
+        } else {
+          // Construct URL based on current location (for development)
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.hostname;
+          const port = window.location.hostname === 'localhost' ? ':8080' : '';
+          wsUrl = `${protocol}//${host}${port}/ws?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
+        }
         
         // Add avatar parameters if provided
         if (avatar) {

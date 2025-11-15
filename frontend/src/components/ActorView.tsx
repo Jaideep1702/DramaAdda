@@ -1,4 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { VideoStream } from './VideoStream';
+import { CameraPermission } from './CameraPermission';
+import { VideoControls } from './VideoControls';
+import { DrawingCanvas } from './DrawingCanvas';
+import { useMediaStream } from '../hooks/useMediaStream';
+import { useWebRTC } from '../hooks/useWebRTC';
+import { wsService } from '../services/websocket';
 
 interface ActorViewProps {
   word: string;
@@ -6,6 +13,9 @@ interface ActorViewProps {
   onGenreSelect?: (genre: string) => void;
   availableGenres?: string[];
   isSelectingGenre?: boolean;
+  roomId: string;
+  userId: string;
+  gameMode: 'canvas' | 'video' | 'both';
 }
 
 export const ActorView: React.FC<ActorViewProps> = ({ 
@@ -13,11 +23,39 @@ export const ActorView: React.FC<ActorViewProps> = ({
   timeLeft, 
   onGenreSelect,
   availableGenres = [],
-  isSelectingGenre = false
+  isSelectingGenre = false,
+  roomId,
+  userId,
+  gameMode = 'both'
 }) => {
   const [selectedGenre, setSelectedGenre] = useState<string>('');
   const [genreTimeout, setGenreTimeout] = useState<number>(10);
+  const [isVideoMode, setIsVideoMode] = useState<boolean>(false);
   const isWarning = timeLeft <= 10;
+
+  // Camera and video stream management
+  const {
+    localStream,
+    isLoading: isCameraLoading,
+    error: cameraError,
+    permissionState,
+    startCamera,
+    stopCamera,
+  } = useMediaStream();
+
+  // WebRTC connection management (actor → guessers)
+  const {
+    connectionState,
+    startConnection: startWebRTC,
+    closeConnection: closeWebRTC,
+    isConnected,
+  } = useWebRTC({
+    role: 'actor',
+    roomId,
+    userId,
+    localStream,
+    enabled: isVideoMode && !!localStream,
+  });
 
   useEffect(() => {
     if (isSelectingGenre && genreTimeout > 0) {
@@ -47,6 +85,50 @@ export const ActorView: React.FC<ActorViewProps> = ({
     }
   };
 
+  // Handle mode toggle (video <-> drawing)
+  const handleToggleMode = async (wantsVideo: boolean) => {
+    if (wantsVideo) {
+      // Switch to video mode
+      setIsVideoMode(true);
+      if (!localStream) {
+        await startCamera();
+      }
+      
+      // Notify backend that video mode is enabled
+      wsService.send({
+        type: 'video_mode_toggle',
+        enabled: true,
+      });
+    } else {
+      // Switch to drawing mode
+      setIsVideoMode(false);
+      stopCamera();
+      closeWebRTC();
+      
+      // Notify backend that video mode is disabled
+      wsService.send({
+        type: 'video_mode_toggle',
+        enabled: false,
+      });
+    }
+  };
+
+  // Start WebRTC when video mode is enabled and camera is ready
+  useEffect(() => {
+    if (isVideoMode && localStream && !isConnected) {
+      console.log('[ActorView] Starting WebRTC connection');
+      startWebRTC();
+    }
+  }, [isVideoMode, localStream, isConnected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      stopCamera();
+      closeWebRTC();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const genreEmojis: Record<string, string> = {
     action: '💥',
     comedy: '😂',
@@ -59,56 +141,44 @@ export const ActorView: React.FC<ActorViewProps> = ({
     recent: '🆕'
   };
 
-  const genreColors: Record<string, string> = {
-    action: 'from-red-500 to-orange-500',
-    comedy: 'from-yellow-400 to-amber-500',
-    drama: 'from-purple-500 to-pink-500',
-    thriller: 'from-gray-700 to-gray-900',
-    horror: 'from-purple-900 to-black',
-    romance: 'from-pink-400 to-rose-500',
-    animation: 'from-blue-400 to-cyan-500',
-    classic: 'from-amber-600 to-yellow-700',
-    recent: 'from-green-400 to-emerald-500'
-  };
-
   if (isSelectingGenre) {
     return (
       <div className="card mb-4">
-        <h2 className="text-2xl font-bold text-center text-primary-600 mb-4">
-          🎬 Choose Your Movie Genre
+        <h2 className="text-4xl font-bang text-center text-black mb-4 uppercase transform -rotate-1">
+          🎬 CHOOSE YOUR GENRE!
         </h2>
         
-        <div className="bg-blue-50 rounded-lg p-4 mb-6">
-          <p className="text-center text-gray-700">
-            Select a genre for your movie, or click "Random" for any genre
+        <div className="card-blue rounded-xl p-5 mb-6">
+          <p className="text-center text-black font-comic font-bold text-lg">
+            Pick a movie genre, or hit RANDOM!
           </p>
-          <p className="text-center text-sm text-gray-500 mt-2">
-            Auto-selecting in {genreTimeout}s...
+          <p className="text-center text-base text-black font-bang mt-2">
+            AUTO-PICK IN {genreTimeout}s...
           </p>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
           {availableGenres.map((genre) => (
             <button
               key={genre}
               onClick={() => handleGenreClick(genre)}
-              className={`bg-gradient-to-r ${genreColors[genre] || 'from-gray-400 to-gray-600'} text-white rounded-lg p-4 hover:scale-105 transform transition-all duration-200 shadow-lg hover:shadow-xl ${
-                selectedGenre === genre ? 'ring-4 ring-white scale-105' : ''
+              className={`bg-white border-4 border-black rounded-xl p-5 hover:scale-105 transform transition-all shadow-comic hover:shadow-comic-lg comic-zoom ${
+                selectedGenre === genre ? 'ring-4 ring-comic-red scale-105 bg-comic-yellow' : ''
               }`}
             >
-              <div className="text-4xl mb-2">{genreEmojis[genre] || '🎥'}</div>
-              <div className="text-lg font-semibold capitalize">{genre}</div>
+              <div className="text-5xl mb-2">{genreEmojis[genre] || '🎥'}</div>
+              <div className="text-xl font-bang capitalize text-black uppercase">{genre}</div>
             </button>
           ))}
         </div>
 
         <button
           onClick={handleRandomGenre}
-          className="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-lg p-4 hover:scale-105 transform transition-all duration-200 shadow-lg hover:shadow-xl"
+          className="w-full bg-comic-red text-white border-4 border-black rounded-xl p-6 hover:scale-105 transform transition-all shadow-comic-lg hover:shadow-comic-xl comic-zoom"
         >
-          <div className="text-4xl mb-2">🎲</div>
-          <div className="text-lg font-semibold">Random Genre</div>
-          <div className="text-sm opacity-90">Let fate decide!</div>
+          <div className="text-5xl mb-2">🎲</div>
+          <div className="text-2xl font-bang uppercase">Random Genre</div>
+          <div className="text-lg font-comic font-bold">Let fate decide!</div>
         </button>
       </div>
     );
@@ -116,24 +186,175 @@ export const ActorView: React.FC<ActorViewProps> = ({
 
   return (
     <div className="card mb-4">
-      <h2 className="text-2xl font-bold text-center text-primary-600 mb-6">
-        🎬 Your Turn to Act!
+      <h2 className="text-4xl font-bang text-center text-black mb-6 uppercase transform -rotate-1">
+        🎬 YOUR TURN!
       </h2>
       
-      <div className="bg-gradient-to-r from-primary-600 to-purple-600 text-white rounded-xl p-8 mb-6 shadow-xl">
-        <p className="text-center text-lg mb-2 opacity-90">Act out this word:</p>
-        <div className="text-5xl font-bold text-center tracking-wider">
+      {/* Word Display */}
+      <div className="card-red rounded-xl p-8 mb-6 relative overflow-hidden">
+        <div className="absolute top-2 left-2 action-word text-2xl opacity-20">धमाल!</div>
+        <div className="absolute bottom-2 right-2 action-word text-2xl opacity-20" style={{color: '#0000ff'}}>झकास!</div>
+        <p className="text-center text-xl mb-3 text-black font-bang uppercase tracking-wider">Act Out This Word:</p>
+        <div className="text-6xl font-bang text-center tracking-wider text-black transform -rotate-2">
           {word}
         </div>
       </div>
 
-      <div className={`text-6xl font-bold text-center ${isWarning ? 'text-red-500 animate-pulse' : 'text-primary-600'}`}>
+      {/* Video Controls - Show only if video is allowed */}
+      {(gameMode === 'video' || gameMode === 'both') && (
+        <VideoControls
+          isVideoMode={isVideoMode}
+          onToggleMode={handleToggleMode}
+          isConnected={isConnected}
+          connectionState={connectionState}
+          canUseVideo={true}
+          className="mb-4"
+        />
+      )}
+
+      {/* Main Content Area - Side by Side or Single */}
+      <div className="mb-4">
+        {gameMode === 'both' ? (
+          /* Both Mode: Side by Side Layout */
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Left: Video */}
+            <div className="space-y-3">
+              <h3 className="text-2xl font-bang text-black text-center uppercase">📹 Video</h3>
+              {isVideoMode ? (
+                <div>
+                  {(!localStream || cameraError) && (
+                    <CameraPermission
+                      permissionState={permissionState}
+                      error={cameraError}
+                      isLoading={isCameraLoading}
+                      onRequestPermission={startCamera}
+                    />
+                  )}
+
+                  {localStream && !cameraError && (
+                    <VideoStream
+                      stream={localStream}
+                      muted={true}
+                      mirror={true}
+                      label="Your Video"
+                      showLabel={false}
+                      className="w-full"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="w-full h-64 card-blue rounded-xl flex items-center justify-center border-4 border-dashed border-black">
+                  <p className="text-black text-center px-4 font-comic font-bold">
+                    📹 Video Off<br />
+                    <span className="text-sm">Click "Enable Video" above</span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Canvas */}
+            <div className="space-y-3">
+              <h3 className="text-2xl font-bang text-black text-center uppercase">🎨 Canvas</h3>
+              <DrawingCanvas
+                width={400}
+                height={300}
+                isDrawer={true}
+                onStrokeBatch={(points) => {
+                  wsService.send({
+                    type: 'draw_batch',
+                    points: points,
+                  });
+                }}
+                onShapeAdd={(shape) => {
+                  wsService.send({
+                    type: 'draw_shape',
+                    shape: shape,
+                  });
+                }}
+                onClear={() => {
+                  wsService.send({
+                    type: 'clear_canvas',
+                  });
+                }}
+              />
+            </div>
+          </div>
+        ) : gameMode === 'video' ? (
+          /* Video Only Mode */
+          <div>
+            {isVideoMode ? (
+              <div>
+                {(!localStream || cameraError) && (
+                  <CameraPermission
+                    permissionState={permissionState}
+                    error={cameraError}
+                    isLoading={isCameraLoading}
+                    onRequestPermission={startCamera}
+                  />
+                )}
+
+                {localStream && !cameraError && (
+                  <VideoStream
+                    stream={localStream}
+                    muted={true}
+                    mirror={true}
+                    label="Your Video (Actor)"
+                    showLabel={true}
+                    className="w-full max-w-2xl mx-auto"
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="w-full h-96 bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300">
+                <p className="text-gray-500 text-center px-4">
+                  📹 Video Off<br />
+                  <span className="text-sm">Click "Enable Video" above to start streaming</span>
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Canvas Only Mode */
+          <DrawingCanvas
+            width={Math.min(800, window.innerWidth - 80)}
+            height={450}
+            isDrawer={true}
+            onStrokeBatch={(points) => {
+              wsService.send({
+                type: 'draw_batch',
+                points: points,
+              });
+            }}
+            onShapeAdd={(shape) => {
+              wsService.send({
+                type: 'draw_shape',
+                shape: shape,
+              });
+            }}
+            onClear={() => {
+              wsService.send({
+                type: 'clear_canvas',
+              });
+            }}
+          />
+        )}
+      </div>
+
+      {/* Timer */}
+      <div className={`text-7xl font-bang text-center my-6 ${isWarning ? 'text-comic-red animate-pulse' : 'text-black'}`}>
         {timeLeft}s
       </div>
 
-      <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-        <p className="text-sm text-gray-700 text-center">
-          💡 Act it out for others to guess! No talking or mouthing words.
+      {/* Instructions */}
+      <div className="mt-6 p-5 card-blue rounded-xl">
+        <p className="text-base text-black text-center font-comic font-bold">
+          💡 {
+            gameMode === 'both' 
+              ? 'Use video AND/OR drawing! NO TALKING or mouthing words!'
+              : gameMode === 'video'
+              ? 'Act it out on camera! NO TALKING or mouthing words!' 
+              : 'Draw it out! NO WORDS or letters allowed!'
+          }
         </p>
       </div>
     </div>

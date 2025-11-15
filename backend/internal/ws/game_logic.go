@@ -297,91 +297,9 @@ func (h *Hub) StartRoundWithWord(room *Room) {
 	h.StartTurnTimer(room)
 }
 
-// Old StartNextRound implementation (kept for compatibility but modified)
-func (h *Hub) OldStartNextRound(room *Room) {
-	log.Printf("[GAME] OldStartNextRound called for room %s", room.ID)
-
-	room.mu.Lock()
-
-	log.Printf("[GAME] Room %s: CurrentRound=%d, TotalRounds=%d", room.ID, room.CurrentRound, room.TotalRounds)
-
-	// Check if game is over
-	if room.CurrentRound >= room.TotalRounds {
-		log.Printf("[GAME] Game is over in room %s (CurrentRound=%d >= TotalRounds=%d)",
-			room.ID, room.CurrentRound, room.TotalRounds)
-		room.mu.Unlock()
-		h.EndGame(room)
-		return
-	}
-
-	// Increment round
-	room.CurrentRound++
-	room.State = StatePlaying
-	room.resetCorrectGuessersUnsafe() // Use unsafe version since we already hold the lock
-
-	log.Printf("[GAME] Starting Round %d/%d in room %s", room.CurrentRound, room.TotalRounds, room.ID)
-
-	// Get current actor
-	if room.CurrentTurnIndex >= len(room.TurnOrder) {
-		room.CurrentTurnIndex = 0
-	}
-
-	actorID := room.TurnOrder[room.CurrentTurnIndex]
-	room.ActorID = actorID
-
-	// Get actor name
-	actorName := "Unknown"
-	if client, exists := room.Clients[actorID]; exists {
-		actorName = client.Name
-	}
-
-	// Get random word
-	word, category, err := game.GetRandomWordAny(room.Difficulty)
-	if err != nil {
-		log.Printf("[GAME] Error getting word: %v", err)
-		word = "Titanic" // Fallback
-		category = "movie"
-	}
-
-	room.CurrentWord = word
-	room.WordCategory = category
-	room.TurnStartTime = time.Now()
-
-	log.Printf("[GAME] Round %d/%d started in room %s. Actor: %s, Word: %s",
-		room.CurrentRound, room.TotalRounds, room.ID, actorName, word)
-
-	room.mu.Unlock()
-
-	// Send word to actor only
-	actorClient, exists := h.GetClient(actorID)
-	if exists {
-		wordMessage, _ := json.Marshal(map[string]interface{}{
-			"type":     MsgTypeWord,
-			"word":     word,
-			"category": category,
-			"duration": room.TurnDuration,
-		})
-		actorClient.Send <- wordMessage
-	}
-
-	// Broadcast turn start to everyone
-	h.broadcastToRoom(room.ID, map[string]interface{}{
-		"type":         MsgTypeTurnStart,
-		"round":        room.CurrentRound,
-		"total_rounds": room.TotalRounds,
-		"actor_id":     actorID,
-		"actor_name":   actorName,
-		"category":     category,
-		"duration":     room.TurnDuration,
-	})
-
-	// Start turn timer
-	h.StartTurnTimer(room)
-}
-
 // StartTurnTimer starts countdown for current turn
 func (h *Hub) StartTurnTimer(room *Room) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(h.ctx) // Use hub context as parent
 
 	room.mu.Lock()
 	// Cancel previous timer if exists
@@ -390,9 +308,18 @@ func (h *Hub) StartTurnTimer(room *Room) {
 	}
 	room.TurnTimer = cancel
 	duration := room.TurnDuration
+	roomID := room.ID // Capture for goroutine
 	room.mu.Unlock()
 
 	go func() {
+		defer func() {
+			// Cleanup on exit
+			room.mu.Lock()
+			// Just set to nil, don't compare
+			room.TurnTimer = nil
+			room.mu.Unlock()
+		}()
+		
 		ticker := time.NewTicker(1 * time.Second)
 		defer ticker.Stop()
 
@@ -401,7 +328,8 @@ func (h *Hub) StartTurnTimer(room *Room) {
 		for {
 			select {
 			case <-ctx.Done():
-				// Timer cancelled
+				// Timer cancelled or hub shutting down
+				log.Printf("[GAME] Turn timer cancelled for room %s", roomID)
 				return
 
 			case <-ticker.C:
@@ -419,7 +347,7 @@ func (h *Hub) StartTurnTimer(room *Room) {
 				hint := game.GenerateHint(currentWord, secondsElapsed, duration)
 
 				// Broadcast time remaining with hint
-				h.broadcastToRoom(room.ID, map[string]interface{}{
+				h.broadcastToRoom(roomID, map[string]interface{}{
 					"type":         MsgTypeTimer,
 					"seconds_left": secondsLeft,
 					"hint":         hint,
@@ -427,7 +355,7 @@ func (h *Hub) StartTurnTimer(room *Room) {
 
 				if secondsLeft <= 0 {
 					// Time's up!
-					log.Printf("[GAME] Turn timer expired in room %s", room.ID)
+					log.Printf("[GAME] Turn timer expired in room %s", roomID)
 					h.EndTurn(room, "timeout")
 					return
 				}

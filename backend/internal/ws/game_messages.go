@@ -1,5 +1,15 @@
 package ws
 
+// Message represents a message sent between clients through the hub
+type Message struct {
+	Type       string // Message type (chat, game, system, etc.)
+	Payload    []byte // Raw message content
+	RoomID     string // Which room this message belongs to
+	SenderID   string // ID of the client who sent this
+	SenderName string // Name of the client who sent this
+	Timestamp  int64  // Unix timestamp when message was sent
+}
+
 // GameMessage represents a game-specific message structure
 type GameMessage struct {
 	Type      string                 `json:"type"`
@@ -37,6 +47,13 @@ const (
 	// Existing message types
 	MsgTypeChat   = "chat"
 	MsgTypeSystem = "system"
+	
+	// WebRTC signaling messages
+	MsgTypeWebRTCOffer      = "webrtc_offer"
+	MsgTypeWebRTCAnswer     = "webrtc_answer"
+	MsgTypeICECandidate     = "ice_candidate"
+	MsgTypeVideoModeToggle  = "video_mode_toggle"
+	MsgTypeVideoModeChanged = "video_mode_changed"
 )
 
 // Game actions
@@ -50,6 +67,12 @@ const (
 	ActionSkipTurn     = "skip_turn"
 	ActionNextRound    = "next_round"
 	ActionGenreSelect  = "genre_select"
+	
+	// WebRTC actions
+	ActionVideoModeToggle = "video_mode_toggle"
+	ActionWebRTCOffer     = "webrtc_offer"
+	ActionWebRTCAnswer    = "webrtc_answer"
+	ActionICECandidate    = "ice_candidate"
 )
 
 // Game states

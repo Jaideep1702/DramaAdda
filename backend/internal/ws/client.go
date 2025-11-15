@@ -193,6 +193,26 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		// Any player can trigger start if all are ready
 		if room.AreAllPlayersReady() {
 			log.Printf("[GAME] Start game requested in room %s", c.RoomID)
+			
+			// Get game mode from request (default to "both")
+			gameMode := "both"
+			if mode, ok := data["game_mode"].(string); ok {
+				gameMode = mode
+			}
+			
+			// Set game mode in room
+			room.mu.Lock()
+			room.GameMode = gameMode
+			room.mu.Unlock()
+			
+			log.Printf("[GAME] Game mode set to: %s for room %s", gameMode, c.RoomID)
+			
+			// Broadcast game configuration to all clients
+			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+				"type":      "game_config",
+				"game_mode": gameMode,
+			})
+			
 			c.Hub.StartGame(room)
 		} else {
 			log.Printf("[CLIENT %s] Tried to start game but not all players are ready", c.ID)
@@ -268,6 +288,44 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 				"avatar":      c.Avatar,
 				"avatarStyle": c.AvatarStyle,
 				"score":       room.GetScore(c.ID),
+			})
+		}
+
+	case "webrtc_offer":
+		// Actor is sending WebRTC offer to all guessers
+		if room.IsActing(c.ID) {
+			log.Printf("[CLIENT %s] Relaying WebRTC offer to guessers", c.ID)
+			sdp, _ := data["sdp"].(map[string]interface{})
+			c.Hub.relayWebRTCOffer(room, c.ID, sdp)
+		} else {
+			log.Printf("[CLIENT %s] Non-actor tried to send offer, ignoring", c.ID)
+		}
+
+	case "webrtc_answer":
+		// Guesser is sending WebRTC answer back to actor
+		sdp, _ := data["sdp"].(map[string]interface{})
+		to, _ := data["to"].(string)
+		log.Printf("[CLIENT %s] Relaying WebRTC answer to actor %s", c.ID, to)
+		c.Hub.relayWebRTCAnswer(room, c.ID, to, sdp)
+
+	case "ice_candidate":
+		// Either side is sending ICE candidate
+		candidate, _ := data["candidate"].(map[string]interface{})
+		to, _ := data["to"].(string)
+		log.Printf("[CLIENT %s] Relaying ICE candidate to %s", c.ID, to)
+		c.Hub.relayICECandidate(room, c.ID, to, candidate)
+
+	case "video_mode_toggle":
+		// Actor toggling video mode on/off
+		if room.IsActing(c.ID) {
+			enabled, _ := data["enabled"].(bool)
+			room.SetVideoMode(enabled)
+			log.Printf("[CLIENT %s] Video mode: %v", c.ID, enabled)
+
+			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
+				"type":    "video_mode_changed",
+				"enabled": enabled,
+				"actorId": c.ID,
 			})
 		}
 

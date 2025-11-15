@@ -9,14 +9,14 @@ interface LeaderboardProps {
 
 export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver }) => {
   return (
-    <div className="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg mb-2 animate-fadeIn overflow-hidden border border-white/20">
-      <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-4">
-        <h2 className="text-xl font-black text-center text-white tracking-tight">
-          🏆 {gameOver ? 'Final Standings' : 'Leaderboard'}
+    <div className="card-yellow overflow-hidden rounded-xl mb-2 animate-bounce-in">
+      <div className="comic-header px-4 py-5">
+        <h2 className="text-3xl font-bang text-center text-black tracking-tight uppercase transform -rotate-1">
+          {gameOver ? '🏆 FINAL SCORES! 🏆' : '📊 LEADERBOARD'}
         </h2>
       </div>
 
-      <div className="p-4 space-y-2">
+      <div className="p-4 space-y-3">
         {leaderboard.map((entry, index) => {
           const isWinner = gameOver && index === 0;
           const avatarSeed = entry.avatar && entry.avatarStyle 
@@ -26,37 +26,33 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
           return (
             <div
               key={entry.id}
-              className={`flex items-center justify-between p-3 rounded-xl transition-all transform hover:scale-102 ${
+              className={`flex items-center justify-between p-4 rounded-xl transition-all border-4 border-black comic-zoom ${
                 index === 0 
-                  ? 'bg-gradient-to-r from-yellow-400 via-yellow-500 to-amber-500 text-white shadow-xl scale-105 ring-4 ring-yellow-300' 
+                  ? 'bg-comic-yellow shadow-comic-xl ring-4 ring-black' 
                   : index === 1
-                  ? 'bg-gradient-to-r from-slate-300 via-gray-300 to-slate-400 text-gray-800 shadow-lg ring-2 ring-gray-300'
+                  ? 'bg-blue-200 shadow-comic-lg'
                   : index === 2
-                  ? 'bg-gradient-to-r from-orange-300 via-orange-400 to-amber-400 text-gray-800 shadow-lg ring-2 ring-orange-300'
-                  : 'bg-gradient-to-r from-gray-50 to-gray-100 text-gray-800 hover:shadow-md'
+                  ? 'bg-red-200 shadow-comic-lg'
+                  : 'bg-white shadow-comic'
               } ${isWinner ? 'animate-pulse' : ''}`}
             >
-              <div className="flex items-center gap-3">
-                <div className="text-2xl font-black min-w-[40px] text-center">
+              <div className="flex items-center gap-4">
+                <div className="text-3xl font-bang min-w-[50px] text-center text-black">
                   {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}
                 </div>
                 <PlayerAvatar 
                   seed={avatarSeed}
-                  size={44}
-                  className={`${index < 3 ? 'ring-4' : 'ring-2'} ${
-                    index === 0 ? 'ring-yellow-200' : 
-                    index === 1 ? 'ring-gray-200' : 
-                    index === 2 ? 'ring-orange-200' : 'ring-purple-300'
-                  } shadow-lg`}
+                  size={52}
+                  className="ring-4 ring-black shadow-comic"
                 />
                 <div>
-                  <div className="font-black text-base tracking-tight">{entry.name}</div>
-                  {isWinner && <div className="text-xs opacity-90 font-bold">👑 Champion!</div>}
+                  <div className="font-bang text-xl tracking-tight text-black uppercase">{entry.name}</div>
+                  {isWinner && <div className="text-sm font-comic font-bold text-black">👑 CHAMPION!</div>}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">{entry.score}</div>
-                <div className="text-xs opacity-80 font-bold uppercase tracking-wider">pts</div>
+                <div className="text-4xl font-bang tracking-tight text-black">{entry.score}</div>
+                <div className="text-sm font-bang text-black uppercase tracking-wider">PTS</div>
               </div>
             </div>
           );
@@ -64,11 +60,11 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
       </div>
 
       {gameOver && (
-        <div className="p-4 text-center space-y-2 animate-slideUp bg-gradient-to-br from-purple-50 to-pink-50 border-t border-purple-200">
-          <p className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-600">
-            🎉 Game Complete! 🎉
+        <div className="p-5 text-center space-y-3 animate-bounce-in card-red">
+          <p className="text-4xl font-bang text-black transform -rotate-2">
+            🎉 GAME OVER! 🎉
           </p>
-          <p className="text-sm text-gray-600 font-medium">Thanks for playing DamSharas!</p>
+          <p className="text-lg text-black font-comic font-bold">Thanks for playing DAMSHARAS!</p>
         </div>
       )}
     </div>
