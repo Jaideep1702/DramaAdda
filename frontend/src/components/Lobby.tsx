@@ -72,21 +72,21 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
           <div className="text-center mb-4">
             {/* Multi-language title stack with animation */}
             <div className="space-y-1 mb-3">
-              <h1 className="text-4xl md:text-5xl font-bang font-bold text-comic-red transform -rotate-2 animate-bounce-in">
-                दमश्शरस!
-              </h1>
-              <h2 className="text-2xl md:text-3xl font-bang font-bold text-comic-blue transform rotate-1 animate-fade-in">
+              <h1 className="text-4xl md:text-6xl font-bang font-bold text-comic-red transform -rotate-2 animate-bounce-in">
                 DAMSHARAS!
+              </h1>
+              <h2 className="text-xl md:text-3xl font-bang font-bold text-comic-blue transform rotate-1 animate-fade-in">
+                दमशरस (हिंदी) • ದಮಶರಾಸ್ (ಕನ್ನಡ)
               </h2>
-              <h2 className="text-2xl md:text-3xl font-bang font-bold text-black transform -rotate-1 animate-slide-up">
-                தமாஷா! • ದಮಶರಾಸ್! • दमश्शरस
+              <h2 className="text-xl md:text-2xl font-bang font-bold text-black transform -rotate-1 animate-slide-up">
+                தமாஷா (தமிழ்) • ਦਮਸ਼ਰਸ (ਪੰਜਾਬੀ)
               </h2>
-              <h2 className="text-xl md:text-2xl font-bang font-bold text-gray-700 transform rotate-1 animate-fade-in">
-                দামশারাস • ਦਮਸ਼ਰਸ • ডামশাৰাস
+              <h2 className="text-lg md:text-2xl font-bang font-bold text-gray-700 transform rotate-1 animate-fade-in">
+                দামশারাস (বাংলা) • दमशराश (मराठी)
               </h2>
             </div>
-            <p className="text-black text-lg font-comic font-bold border-4 border-black bg-comic-yellow inline-block px-4 py-2 transform rotate-1 shadow-comic animate-pop">
-              India's Bollywood Charades!
+            <p className="text-black text-base md:text-lg font-comic font-bold border-4 border-black bg-comic-yellow inline-block px-4 py-2 transform rotate-1 shadow-comic animate-pop">
+              Real-Time Multiplayer Charades!
             </p>
           </div>
 
