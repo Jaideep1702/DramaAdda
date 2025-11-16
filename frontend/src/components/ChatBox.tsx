@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PlayerAvatar } from './PlayerAvatar';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE } from '../utils/avatar';
 
 interface Message {
   id: string;
@@ -49,10 +50,11 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ messages, onSendMessage, isAct
       <div className="flex-1 overflow-y-auto bg-yellow-50 p-3 space-y-2 max-h-[500px]">
         {messages.map((msg) => (
           <div key={msg.id} className={getMessageClassName(msg)}>
-            {msg.senderName && !msg.isOwn && msg.senderAvatar && msg.senderAvatarStyle && (
+              {msg.senderName && !msg.isOwn && (
               <div className="flex items-center gap-2 mb-1">
                 <PlayerAvatar 
-                  seed={`${msg.senderAvatar}-${msg.senderAvatarStyle}`}
+                    seed={msg.senderAvatar || msg.senderName || DEFAULT_AVATAR_SEED}
+                    style={msg.senderAvatarStyle || DEFAULT_AVATAR_STYLE}
                   size={28}
                   className="ring-2 ring-black"
                 />
@@ -64,7 +66,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ messages, onSendMessage, isAct
                 )}
               </div>
             )}
-            {msg.isOwn && msg.senderAvatar && msg.senderAvatarStyle && (
+              {msg.isOwn && (
               <div className="flex items-center gap-2 mb-1 justify-end">
                 {typeof msg.senderScore === 'number' && (
                   <span className="text-xs bg-comic-yellow text-black px-2 py-1 rounded-full font-bang border-2 border-black">
@@ -72,7 +74,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ messages, onSendMessage, isAct
                   </span>
                 )}
                 <PlayerAvatar 
-                  seed={`${msg.senderAvatar}-${msg.senderAvatarStyle}`}
+                    seed={msg.senderAvatar || msg.senderName || DEFAULT_AVATAR_SEED}
+                    style={msg.senderAvatarStyle || DEFAULT_AVATAR_STYLE}
                   size={28}
                   className="ring-2 ring-black"
                 />

@@ -1,29 +1,32 @@
 import React, { useMemo } from 'react';
 import { createAvatar } from '@dicebear/core';
-import { avataaars } from '@dicebear/collection';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE, getAvatarCollection } from '../utils/avatar';
 
 interface PlayerAvatarProps {
-  seed: string;
+  seed?: string;
+  style?: string;
   size?: number;
   className?: string;
 }
 
 export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ 
-  seed, 
+  seed = DEFAULT_AVATAR_SEED, 
+  style = DEFAULT_AVATAR_STYLE,
   size = 48, 
   className = '' 
 }) => {
   const avatarUri = useMemo(() => {
-    return createAvatar(avataaars, {
-      seed: seed,
-      size: size,
+    const collection = getAvatarCollection(style);
+    return createAvatar(collection as any, {
+      seed,
+      size,
     }).toDataUri();
-  }, [seed, size]);
+  }, [seed, size, style]);
 
   return (
     <img 
       src={avatarUri} 
-      alt={`${seed}'s avatar`} 
+        alt={`${seed}'s avatar`} 
       className={`rounded-full ${className}`}
       style={{ width: size, height: size }}
     />
