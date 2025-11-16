@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AvatarSelector } from './AvatarSelector';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE, getDeterministicAvatar } from '../utils/avatar';
 
 interface LobbyProps {
   onJoin: (name: string, roomId: string, avatar: string, avatarStyle: string) => void;
@@ -8,10 +9,20 @@ interface LobbyProps {
 
 export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
   const [name, setName] = useState('');
-  const [selectedAvatar, setSelectedAvatar] = useState('happy');
-  const [selectedAvatarStyle, setSelectedAvatarStyle] = useState('Human');
+  const [selectedAvatar, setSelectedAvatar] = useState(DEFAULT_AVATAR_SEED);
+  const [selectedAvatarStyle, setSelectedAvatarStyle] = useState(DEFAULT_AVATAR_STYLE);
   const [showJoinInput, setShowJoinInput] = useState(!!existingRoomId);
   const [manualRoomId, setManualRoomId] = useState(existingRoomId || '');
+  const [hasManualAvatar, setHasManualAvatar] = useState(false);
+
+  useEffect(() => {
+    if (!name.trim() || hasManualAvatar) {
+      return;
+    }
+    const { seed, style } = getDeterministicAvatar(name);
+    setSelectedAvatar(seed);
+    setSelectedAvatarStyle(style);
+  }, [name, hasManualAvatar]);
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,8 +37,18 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
   };
 
   const handleAvatarSelect = (seed: string, style: string) => {
+    setHasManualAvatar(true);
     setSelectedAvatar(seed);
     setSelectedAvatarStyle(style);
+  };
+
+  const handleNameChange = (value: string) => {
+    setName(value);
+    if (!value.trim()) {
+      setHasManualAvatar(false);
+      setSelectedAvatar(DEFAULT_AVATAR_SEED);
+      setSelectedAvatarStyle(DEFAULT_AVATAR_STYLE);
+    }
   };
 
   const generateRoomId = (): string => {
@@ -95,11 +116,11 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
               <label htmlFor="name" className="block text-base font-bang font-bold text-black mb-2 uppercase tracking-wider">
                 Your Name
               </label>
-              <input
+                <input
                 id="name"
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Enter your name"
                 className="input-field font-bold"
                 autoComplete="off"

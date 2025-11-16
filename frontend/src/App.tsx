@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Lobby } from './components/Lobby';
 import { GameRoom } from './components/GameRoom';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE } from './utils/avatar';
 
 function App() {
   const [joined, setJoined] = useState(false);
   const [roomId, setRoomId] = useState('');
   const [userName, setUserName] = useState('');
-  const [userAvatar, setUserAvatar] = useState('happy');
-  const [userAvatarStyle, setUserAvatarStyle] = useState('Human');
+  const [userAvatar, setUserAvatar] = useState(DEFAULT_AVATAR_SEED);
+  const [userAvatarStyle, setUserAvatarStyle] = useState(DEFAULT_AVATAR_STYLE);
 
   // Check for room ID in URL on mount
   useEffect(() => {

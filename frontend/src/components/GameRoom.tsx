@@ -6,6 +6,7 @@ import { ChatBox } from './ChatBox';
 import { PlayerAvatar } from './PlayerAvatar';
 import { ActorView } from './ActorView';
 import { GuesserView } from './GuesserView';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE } from '../utils/avatar';
 
 interface GameRoomProps {
   roomId: string;
@@ -15,12 +16,14 @@ interface GameRoomProps {
 }
 
 export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar, userAvatarStyle }) => {
+  const safeAvatar = userAvatar || DEFAULT_AVATAR_SEED;
+  const safeAvatarStyle = userAvatarStyle || DEFAULT_AVATAR_STYLE;
   const [state, setState] = useState<GameRoomState>({
     roomId,
     userName,
     userId: '',
-    userAvatar,
-    userAvatarStyle,
+    userAvatar: safeAvatar,
+    userAvatarStyle: safeAvatarStyle,
     userScore: 0,
     isConnected: false,
     isReady: false,
@@ -51,7 +54,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
 
   useEffect(() => {
     // Connect to WebSocket with avatar information
-    wsService.connect(roomId, userName, userAvatar, userAvatarStyle).catch(error => {
+    wsService.connect(roomId, userName, safeAvatar, safeAvatarStyle).catch(error => {
       console.error('Failed to connect:', error);
       alert('Failed to connect to server');
     });
@@ -64,7 +67,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
       unsubscribe();
       wsService.disconnect();
     };
-  }, [roomId, userName, userAvatar, userAvatarStyle]);
+  }, [roomId, userName, safeAvatar, safeAvatarStyle]);
 
   useEffect(() => {
     // Auto-scroll messages
@@ -409,11 +412,12 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="relative">
-                <PlayerAvatar 
-                  seed={`${userAvatar}-${userAvatarStyle}`}
-                  size={52}
-                  className="ring-4 ring-black"
-                />
+                  <PlayerAvatar 
+                    seed={safeAvatar}
+                    style={safeAvatarStyle}
+                    size={52}
+                    className="ring-4 ring-black"
+                  />
                 <div className="absolute -bottom-1 -right-1 bg-green-500 w-5 h-5 rounded-full border-2 border-black"></div>
               </div>
               <div>
