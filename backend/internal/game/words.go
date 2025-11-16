@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -12,8 +13,48 @@ import (
 
 // WordDatabase holds all available words/movies for the game
 type WordDatabase struct {
-	Movies  map[string]map[string][]string `json:"movies"` // genre -> difficulty -> movies
-	Phrases map[string][]string            `json:"phrases"`
+	Catalog map[string]*ContentCatalog `json:"catalog"`
+	Phrases map[string][]string        `json:"phrases"`
+}
+
+// ContentCatalog groups titles by content type (movies, series, etc.)
+type ContentCatalog struct {
+	Label     string                     `json:"label"`
+	Countries map[string]*CountryCatalog `json:"countries"`
+}
+
+// CountryCatalog groups genres available for a specific country/region
+type CountryCatalog struct {
+	Label  string                   `json:"label"`
+	Genres map[string]*GenreCatalog `json:"genres"`
+}
+
+// GenreCatalog holds difficulty buckets for a specific genre
+type GenreCatalog struct {
+	Label      string              `json:"label"`
+	Difficulty map[string][]string `json:"difficulty"`
+}
+
+// GenreCatalogResponse is the structure shared with the frontend for multi-step selection
+type GenreCatalogResponse struct {
+	ContentType string                     `json:"contentType"`
+	Label       string                     `json:"label"`
+	Countries   []GenreCatalogCountryEntry `json:"countries"`
+}
+
+// GenreCatalogCountryEntry represents country-level metadata for the selector
+type GenreCatalogCountryEntry struct {
+	Country string                   `json:"country"`
+	Label   string                   `json:"label"`
+	Genres  []GenreCatalogGenreEntry `json:"genres"`
+}
+
+// GenreCatalogGenreEntry contains metadata for each selectable genre path
+type GenreCatalogGenreEntry struct {
+	Genre string `json:"genre"`
+	Label string `json:"label"`
+	Key   string `json:"key"`
+	Count int    `json:"count"`
 }
 
 var (
@@ -69,17 +110,36 @@ func GetRandomMovieByGenre(genre string, difficulty string) (string, error) {
 		return "", fmt.Errorf("word database not loaded")
 	}
 
-	genreMovies, exists := db.Movies[genre]
+	if genre == "" {
+		return "", fmt.Errorf("genre key is empty")
+	}
+
+	contentKey, countryKey, genreKey, err := parseGenreKey(genre)
+	if err != nil {
+		return "", err
+	}
+
+	content, exists := db.Catalog[contentKey]
 	if !exists {
-		return "", fmt.Errorf("invalid genre: %s", genre)
+		return "", fmt.Errorf("invalid content type: %s", contentKey)
 	}
 
-	movies, exists := genreMovies[difficulty]
-	if !exists || len(movies) == 0 {
-		return "", fmt.Errorf("no movies found for genre=%s, difficulty=%s", genre, difficulty)
+	country, exists := content.Countries[countryKey]
+	if !exists {
+		return "", fmt.Errorf("invalid country: %s", countryKey)
 	}
 
-	return movies[random.Intn(len(movies))], nil
+	genreNode, exists := country.Genres[genreKey]
+	if !exists {
+		return "", fmt.Errorf("invalid genre: %s", genreKey)
+	}
+
+	titles := genreNode.Difficulty[difficulty]
+	if len(titles) == 0 {
+		return "", fmt.Errorf("no titles found for genre=%s, difficulty=%s", genre, difficulty)
+	}
+
+	return titles[random.Intn(len(titles))], nil
 }
 
 // GetRandomMovieAnyGenre returns a random movie from any genre at specified difficulty
@@ -88,11 +148,15 @@ func GetRandomMovieAnyGenre(difficulty string) (string, string, error) {
 		return "", "", fmt.Errorf("word database not loaded")
 	}
 
-	// Collect all available genres
-	genres := make([]string, 0, len(db.Movies))
-	for genre := range db.Movies {
-		if len(db.Movies[genre][difficulty]) > 0 {
-			genres = append(genres, genre)
+	genres := make([]string, 0)
+	for contentKey, content := range db.Catalog {
+		for countryKey, country := range content.Countries {
+			for genreKey, genreNode := range country.Genres {
+				if len(genreNode.Difficulty[difficulty]) == 0 {
+					continue
+				}
+				genres = append(genres, formatGenreKey(contentKey, countryKey, genreKey))
+			}
 		}
 	}
 
@@ -102,7 +166,7 @@ func GetRandomMovieAnyGenre(difficulty string) (string, string, error) {
 
 	// Pick random genre
 	selectedGenre := genres[random.Intn(len(genres))]
-	
+
 	// Get movie from that genre
 	movie, err := GetRandomMovieByGenre(selectedGenre, difficulty)
 	if err != nil {
@@ -118,11 +182,60 @@ func GetAvailableGenres() []string {
 		return []string{}
 	}
 
-	genres := make([]string, 0, len(db.Movies))
-	for genre := range db.Movies {
-		genres = append(genres, genre)
+	genres := make([]string, 0)
+	for contentKey, content := range db.Catalog {
+		for countryKey, country := range content.Countries {
+			for genreKey := range country.Genres {
+				genres = append(genres, formatGenreKey(contentKey, countryKey, genreKey))
+			}
+		}
 	}
 	return genres
+}
+
+// GetGenreCatalogForClient builds a nested catalog for the multi-step selector
+func GetGenreCatalogForClient() []GenreCatalogResponse {
+	if db == nil {
+		return []GenreCatalogResponse{}
+	}
+
+	response := make([]GenreCatalogResponse, 0, len(db.Catalog))
+	for contentKey, content := range db.Catalog {
+		countryEntries := make([]GenreCatalogCountryEntry, 0, len(content.Countries))
+		for countryKey, country := range content.Countries {
+			genreEntries := make([]GenreCatalogGenreEntry, 0, len(country.Genres))
+			for genreKey, genreNode := range country.Genres {
+				genreEntries = append(genreEntries, GenreCatalogGenreEntry{
+					Genre: genreKey,
+					Label: genreNode.Label,
+					Key:   formatGenreKey(contentKey, countryKey, genreKey),
+					Count: countTitles(genreNode),
+				})
+			}
+			sort.Slice(genreEntries, func(i, j int) bool {
+				return genreEntries[i].Label < genreEntries[j].Label
+			})
+			countryEntries = append(countryEntries, GenreCatalogCountryEntry{
+				Country: countryKey,
+				Label:   country.Label,
+				Genres:  genreEntries,
+			})
+		}
+		sort.Slice(countryEntries, func(i, j int) bool {
+			return countryEntries[i].Label < countryEntries[j].Label
+		})
+		response = append(response, GenreCatalogResponse{
+			ContentType: contentKey,
+			Label:       content.Label,
+			Countries:   countryEntries,
+		})
+	}
+
+	sort.Slice(response, func(i, j int) bool {
+		return response[i].Label < response[j].Label
+	})
+
+	return response
 }
 
 // GetRandomWordAny returns a random word from any category at specified difficulty
@@ -131,24 +244,15 @@ func GetRandomWordAny(difficulty string) (string, string, error) {
 		return "", "", fmt.Errorf("word database not loaded")
 	}
 
-	// Randomly choose between movies and phrases
-	choice := random.Intn(2)
-	
-	if choice == 0 {
-		// Return a random movie from any genre
-		movie, genre, err := GetRandomMovieAnyGenre(difficulty)
-		if err != nil {
-			// Fallback to phrase
-			word, err := GetRandomWord("phrase", difficulty)
-			if err != nil {
-				return "", "", err
-			}
-			return word, "phrase", nil
+	// Weight selection toward titles while keeping phrases as a surprise
+	// 0 -> phrases, 1+ -> catalog titles
+	if random.Intn(4) > 0 {
+		if movie, genreKey, err := GetRandomMovieAnyGenre(difficulty); err == nil {
+			return movie, "title:" + genreKey, nil
 		}
-		return movie, "movie:" + genre, nil
 	}
 
-	// Return a phrase
+	// Fallback to phrase category
 	word, err := GetRandomWord("phrase", difficulty)
 	if err != nil {
 		return "", "", err
@@ -169,9 +273,13 @@ func GetWordCount() int {
 	}
 
 	count := 0
-	for _, genreMovies := range db.Movies {
-		for _, movies := range genreMovies {
-			count += len(movies)
+	for _, content := range db.Catalog {
+		for _, country := range content.Countries {
+			for _, genre := range country.Genres {
+				for _, titles := range genre.Difficulty {
+					count += len(titles)
+				}
+			}
 		}
 	}
 	for _, words := range db.Phrases {
@@ -201,7 +309,7 @@ func GenerateHint(word string, secondsElapsed int, totalDuration int) string {
 	// Always reveal first and last letter
 	letterCount := 0
 	letterPositions := []int{}
-	
+
 	for i, r := range runes {
 		if unicode.IsLetter(r) {
 			letterCount++
@@ -255,4 +363,25 @@ func GenerateHint(word string, secondsElapsed int, totalDuration int) string {
 	return string(hint)
 }
 
+func parseGenreKey(key string) (string, string, string, error) {
+	parts := strings.Split(key, "|")
+	if len(parts) != 3 {
+		return "", "", "", fmt.Errorf("invalid genre key: %s", key)
+	}
+	return parts[0], parts[1], parts[2], nil
+}
 
+func formatGenreKey(contentKey, countryKey, genreKey string) string {
+	return fmt.Sprintf("%s|%s|%s", contentKey, countryKey, genreKey)
+}
+
+func countTitles(genre *GenreCatalog) int {
+	if genre == nil {
+		return 0
+	}
+	count := 0
+	for _, titles := range genre.Difficulty {
+		count += len(titles)
+	}
+	return count
+}

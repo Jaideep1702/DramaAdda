@@ -19,16 +19,22 @@
 
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
   min-height: 100vh;
   background: #fafafa;
+  display: block;
+  padding: 0;
 }
 
 #root {
   width: 100%;
   min-height: 100vh;
+}
+
+@media (max-width: 640px) {
+  #root {
+    padding: 0.75rem;
+  }
 }
 
 /* Comic Book Halftone Pattern Background */

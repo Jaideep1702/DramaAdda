@@ -25,8 +25,8 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
           
           return (
             <div
-              key={entry.id}
-              className={`flex items-center justify-between p-4 rounded-xl transition-all border-4 border-black comic-zoom ${
+              key={entry.id || `${entry.name}-${index}`}
+              className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl transition-all border-4 border-black comic-zoom ${
                 index === 0 
                   ? 'bg-comic-yellow shadow-comic-xl ring-4 ring-black' 
                   : index === 1
@@ -36,23 +36,23 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
                   : 'bg-white shadow-comic'
               } ${isWinner ? 'animate-pulse' : ''}`}
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3 sm:gap-4 w-full">
                 <div className="text-3xl font-bang min-w-[50px] text-center text-black">
                   {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}
                 </div>
                 <PlayerAvatar 
                   seed={avatarSeed}
                   size={52}
-                  className="ring-4 ring-black shadow-comic"
+                  className="ring-4 ring-black shadow-comic flex-shrink-0"
                 />
-                <div>
-                  <div className="font-bang text-xl tracking-tight text-black uppercase">{entry.name}</div>
+                <div className="flex flex-col">
+                  <div className="font-bang text-lg sm:text-xl tracking-tight text-black uppercase break-words">{entry.name}</div>
                   {isWinner && <div className="text-sm font-comic font-bold text-black">👑 CHAMPION!</div>}
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-4xl font-bang tracking-tight text-black">{entry.score}</div>
-                <div className="text-sm font-bang text-black uppercase tracking-wider">PTS</div>
+              <div className="flex items-center justify-between sm:justify-end gap-2 sm:flex-col text-right w-full sm:w-auto">
+                <div className="text-3xl sm:text-4xl font-bang tracking-tight text-black">{entry.score}</div>
+                <div className="text-xs sm:text-sm font-bang text-black uppercase tracking-wider">PTS</div>
               </div>
             </div>
           );

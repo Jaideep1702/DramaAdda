@@ -1,440 +1,782 @@
 {
-  "movies": {
-    "action": {
-    "easy": [
-        "Die Hard",
-        "The Avengers",
-        "Spiderman",
-      "Iron Man",
-      "Batman",
-      "Superman",
-        "Black Panther",
-        "Fast and Furious",
-        "Mission Impossible",
-        "The Terminator",
-        "Jurassic Park",
-        "Saving Private Ryan",
-        "Dhoom",
-        "Singham",
-        "Dabangg",
-        "Bang Bang",
-        "War",
-        "Pathaan",
-        "Baahubali",
-        "KGF",
-        "RRR"
-    ],
-    "medium": [
-        "John Wick",
-        "Mad Max: Fury Road",
-        "Logan",
-        "Baby Driver",
-        "The Bourne Identity",
-        "Taken",
-        "Lethal Weapon",
-        "Kingsman: The Secret Service",
-        "Mission Impossible: Fallout",
-      "The Dark Knight",
-      "Goodfellas",
-        "Heat",
-        "Minority Report",
-        "Ghajini",
-        "Krrish",
-        "Don",
-        "Race",
-        "Wanted",
-        "Ek Tha Tiger",
-        "Tiger Zinda Hai"
-      ],
-      "hard": [
-        "Léon: The Professional",
-        "No Country for Old Men",
-        "Oldboy",
-        "The Raid",
-        "Kill Bill",
-        "Haider",
-        "Gangs of Wasseypur",
-        "Satya",
-        "Company",
-        "D",
-        "Kaante"
-      ]
+  "catalog": {
+    "movies": {
+      "label": "Movies",
+      "countries": {
+        "india": {
+          "label": "India (Bollywood)",
+          "genres": {
+            "masala_action": {
+              "label": "Masala Action",
+              "difficulty": {
+                "easy": [
+                  "Pathaan",
+                  "War",
+                  "KGF",
+                  "RRR",
+                  "Singham",
+                  "Pushpa: The Rise",
+                  "Baahubali",
+                  "Tiger Zinda Hai",
+                  "Sooryavanshi",
+                  "Gadar 2"
+                ],
+                "medium": [
+                  "Baby",
+                  "URI: The Surgical Strike",
+                  "Madras Cafe",
+                  "Jawan",
+                  "Ek Tha Tiger",
+                  "Ghajini",
+                  "Holiday",
+                  "Vikram Vedha",
+                  "Shershaah",
+                  "Agent Vinod"
+                ],
+                "hard": [
+                  "Khakee",
+                  "Kaante",
+                  "Mardaani",
+                  "Black Friday",
+                  "A Wednesday",
+                  "Gangs of Wasseypur",
+                  "Special 26",
+                  "Raees",
+                  "Force",
+                  "Dishoom"
+                ]
+              }
+            },
+            "desi_comedy": {
+              "label": "Desi Comedy",
+              "difficulty": {
+                "easy": [
+                  "3 Idiots",
+                  "Hera Pheri",
+                  "Golmaal",
+                  "Dhamaal",
+                  "Welcome",
+                  "Chup Chup Ke",
+                  "Bhool Bhulaiyaa",
+                  "Munna Bhai MBBS",
+                  "Fukrey",
+                  "Dream Girl"
+                ],
+                "medium": [
+                  "Stree",
+                  "Badhaai Ho",
+                  "Bala",
+                  "Luka Chuppi",
+                  "Sonu Ke Titu Ki Sweety",
+                  "Shubh Mangal Saavdhan",
+                  "Pagalpanti",
+                  "Piku",
+                  "Judwaa 2",
+                  "Housefull 4"
+                ],
+                "hard": [
+                  "Bheja Fry",
+                  "Tere Bin Laden",
+                  "Do Dooni Chaar",
+                  "Mithya",
+                  "Go Goa Gone",
+                  "Phas Gaye Re Obama",
+                  "Shararat",
+                  "Nautanki Saala",
+                  "Baton Baton Mein",
+                  "Khosla Ka Ghosla"
+                ]
+              }
+            },
+            "family_drama": {
+              "label": "Family Drama",
+              "difficulty": {
+                "easy": [
+                  "Taare Zameen Par",
+                  "Dangal",
+                  "Lagaan",
+                  "Chak De India",
+                  "Swades",
+                  "Barfi!",
+                  "Kapoor & Sons",
+                  "Zindagi Na Milegi Dobara",
+                  "Dil Dhadakne Do",
+                  "Wake Up Sid"
+                ],
+                "medium": [
+                  "October",
+                  "Tumhari Sulu",
+                  "Neerja",
+                  "Airlift",
+                  "Rang De Basanti",
+                  "Talvar",
+                  "Pink",
+                  "Article 15",
+                  "Dear Zindagi",
+                  "Udaan"
+                ],
+                "hard": [
+                  "Masaan",
+                  "Court",
+                  "Ship of Theseus",
+                  "Ankhon Dekhi",
+                  "Tribhanga",
+                  "Sir",
+                  "Tumbbad",
+                  "Mukti Bhawan",
+                  "Parched",
+                  "The Lunchbox"
+                ]
+              }
+            }
+          }
+        },
+        "usa": {
+          "label": "USA (Hollywood)",
+          "genres": {
+            "superhero_epics": {
+              "label": "Superhero Epics",
+              "difficulty": {
+                "easy": [
+                  "The Avengers",
+                  "Spider-Man: No Way Home",
+                  "Black Panther",
+                  "Iron Man",
+                  "Guardians of the Galaxy",
+                  "Captain Marvel",
+                  "Wonder Woman",
+                  "Aquaman",
+                  "The Dark Knight",
+                  "Shazam!"
+                ],
+                "medium": [
+                  "Doctor Strange in the Multiverse of Madness",
+                  "The Batman",
+                  "Captain America: Civil War",
+                  "Thor: Ragnarok",
+                  "Man of Steel",
+                  "Deadpool",
+                  "X-Men: Days of Future Past",
+                  "Ant-Man",
+                  "Black Adam",
+                  "Blue Beetle"
+                ],
+                "hard": [
+                  "Watchmen",
+                  "V for Vendetta",
+                  "Hellboy",
+                  "Kick-Ass",
+                  "Scott Pilgrim vs. the World",
+                  "The Crow",
+                  "Chronicle",
+                  "Blade",
+                  "Sin City",
+                  "Constantine"
+                ]
+              }
+            },
+            "sci_fi_icons": {
+              "label": "Sci-Fi Icons",
+              "difficulty": {
+                "easy": [
+                  "Interstellar",
+                  "Inception",
+                  "Jurassic Park",
+                  "Avatar",
+                  "The Matrix",
+                  "Back to the Future",
+                  "Star Wars: A New Hope",
+                  "Ready Player One",
+                  "The Martian",
+                  "Gravity"
+                ],
+                "medium": [
+                  "Blade Runner 2049",
+                  "Dune",
+                  "Arrival",
+                  "Looper",
+                  "Minority Report",
+                  "Edge of Tomorrow",
+                  "Ex Machina",
+                  "Oblivion",
+                  "Lucy",
+                  "Tenet"
+                ],
+                "hard": [
+                  "Primer",
+                  "Moon",
+                  "Annihilation",
+                  "Gattaca",
+                  "Coherence",
+                  "Sunshine",
+                  "Contact",
+                  "Children of Men",
+                  "Metropolis",
+                  "The Fountain"
+                ]
+              }
+            },
+            "feelgood_hits": {
+              "label": "Feel-Good Hits",
+              "difficulty": {
+                "easy": [
+                  "Forrest Gump",
+                  "La La Land",
+                  "The Greatest Showman",
+                  "The Secret Life of Walter Mitty",
+                  "The Intern",
+                  "Crazy Rich Asians",
+                  "The Devil Wears Prada",
+                  "Chef",
+                  "Little Miss Sunshine",
+                  "The Holiday"
+                ],
+                "medium": [
+                  "Hidden Figures",
+                  "The Help",
+                  "A Beautiful Day in the Neighborhood",
+                  "Julie & Julia",
+                  "About Time",
+                  "The Perks of Being a Wallflower",
+                  "Silver Linings Playbook",
+                  "Begin Again",
+                  "The Hundred-Foot Journey",
+                  "The Proposal"
+                ],
+                "hard": [
+                  "The Big Sick",
+                  "Brooklyn",
+                  "The Way Way Back",
+                  "Mudbound",
+                  "The Farewell",
+                  "Sing Street",
+                  "Lady Bird",
+                  "Won't You Be My Neighbor?",
+                  "Hector and the Search for Happiness",
+                  "Midnight in Paris"
+                ]
+              }
+            }
+          }
+        },
+        "south_korea": {
+          "label": "South Korea",
+          "genres": {
+            "neo_thrillers": {
+              "label": "Neo Thrillers",
+              "difficulty": {
+                "easy": [
+                  "Train to Busan",
+                  "Parasite",
+                  "Snowpiercer",
+                  "The Host",
+                  "Peninsula",
+                  "The Handmaiden",
+                  "The Call",
+                  "#Alive",
+                  "Burning",
+                  "Along with the Gods"
+                ],
+                "medium": [
+                  "Memories of Murder",
+                  "The Chaser",
+                  "I Saw the Devil",
+                  "Silenced",
+                  "Forgotten",
+                  "Time to Hunt",
+                  "The Wailing",
+                  "Mother",
+                  "The Suspect",
+                  "Master"
+                ],
+                "hard": [
+                  "The Man from Nowhere",
+                  "Oldboy",
+                  "New World",
+                  "A Bittersweet Life",
+                  "Sympathy for Mr. Vengeance",
+                  "The Yellow Sea",
+                  "Joint Security Area",
+                  "Lady Vengeance",
+                  "Midnight",
+                  "No Mercy"
+                ]
+              }
+            },
+            "romcom_magic": {
+              "label": "Rom-Com Magic",
+              "difficulty": {
+                "easy": [
+                  "My Sassy Girl",
+                  "20th Century Girl",
+                  "On Your Wedding Day",
+                  "Spellbound",
+                  "Love 911",
+                  "The Beauty Inside",
+                  "Tune in for Love",
+                  "Exit",
+                  "Sweet & Sour",
+                  "Two Faces of My Girlfriend"
+                ],
+                "medium": [
+                  "Architecture 101",
+                  "Be With You",
+                  "Mood of the Day",
+                  "Cyrano Agency",
+                  "All About My Wife",
+                  "Because I Love You",
+                  "Crazy Romance",
+                  "A Moment to Remember",
+                  "Finding Mr. Destiny",
+                  "Romantic Heaven"
+                ],
+                "hard": [
+                  "Very Ordinary Couple",
+                  "Love Forecast",
+                  "Happy Ero Christmas",
+                  "Whatcha Wearin'?",
+                  "Someone Special",
+                  "My Little Bride",
+                  "Petty Romance",
+                  "My Tutor Friend",
+                  "Windstruck",
+                  "Sunshine of My Life"
+                ]
+              }
+            },
+            "historical_epics": {
+              "label": "Historical Epics",
+              "difficulty": {
+                "easy": [
+                  "The Admiral: Roaring Currents",
+                  "Masquerade",
+                  "The Great Battle",
+                  "Hansan: Rising Dragon",
+                  "War of the Arrows",
+                  "A Frozen Flower",
+                  "The King and the Clown",
+                  "The Last Princess",
+                  "Forbidden Dream",
+                  "Kingdom: Ashin of the North"
+                ],
+                "medium": [
+                  "The Fortress",
+                  "Battlefield Heroes",
+                  "The Throne",
+                  "The Age of Shadows",
+                  "Monstrum",
+                  "Kundo: Age of the Rampant",
+                  "Paradise Murdered",
+                  "Mapado",
+                  "The Swordsman",
+                  "The Face Reader"
+                ],
+                "hard": [
+                  "Shadowless Sword",
+                  "Sword in the Moon",
+                  "Blades of Blood",
+                  "The Divine Weapon",
+                  "Once Upon a Time in a Battlefield",
+                  "The Restless",
+                  "Heaven's Soldiers",
+                  "Bichunmoo",
+                  "The Legend of Gingko",
+                  "R-Point"
+                ]
+              }
+            }
+          }
+        }
+      }
     },
-    "comedy": {
-      "easy": [
-        "Home Alone",
-        "The Hangover",
-        "Superbad",
-        "Minions",
-        "Despicable Me",
-        "Elf",
-        "The Grinch",
-        "Kung Fu Panda",
-        "Hera Pheri",
-        "Golmaal",
-        "Chup Chup Ke",
-        "Munna Bhai MBBS",
-        "3 Idiots",
-        "PK",
-        "Welcome",
-        "Housefull",
-        "Fukrey",
-        "Dhamaal",
-        "Total Dhamaal",
-        "Dream Girl"
-      ],
-      "medium": [
-        "Groundhog Day",
-        "Tropic Thunder",
-        "The Grand Budapest Hotel",
-      "Dil Chahta Hai",
-      "Zindagi Na Milegi Dobara",
-        "Queen",
-        "Piku",
-        "Vicky Donor",
-        "Pyaar Ka Punchnama",
-        "Stree",
-        "Bala",
-        "Luka Chuppi",
-        "Badhaai Ho",
-        "Andhadhun",
-        "Sonu Ke Titu Ki Sweety",
-        "Love per Square Foot",
-        "Kaalakaandi",
-        "Jugjugg Jeeyo",
-        "Plan A Plan B",
-        "Mister Mummy"
-      ],
-      "hard": [
-        "Matru Ki Bijlee Ka Mandola",
-        "Dedh Ishqiya",
-        "Jabariya Jodi",
-        "Hello Charlie",
-        "Kuku Mathur Ki Jhand Ho Gayi",
-        "Ghar Mein Ho Sali To Pura Saal Diwali",
-        "Do Ladke Dono Kadke",
-        "Sasti Dulhan Mahenga Dulha",
-        "Dhoti Lota Aur Chowpatty",
-        "Guru Suleman Chela Pahelwan"
-      ]
-    },
-    "drama": {
-      "easy": [
-        "Titanic",
-        "Forrest Gump",
-        "The Shawshank Redemption",
-        "Cast Away",
-        "Rocky",
-        "Sholay",
-        "Dangal",
-        "Lagaan",
-      "Taare Zameen Par",
-      "Swades",
-      "Chak De India",
-        "Bhaag Milkha Bhaag",
-        "Mary Kom",
-        "Barfi!",
-        "Paan Singh Tomar",
-        "Talvar",
-        "Pink",
-        "Article 15",
-        "A Beautiful Mind",
-        "The Green Mile"
-      ],
-      "medium": [
-        "The Godfather",
-        "Pulp Fiction",
-        "Fight Club",
-        "The Prestige",
-        "Shutter Island",
-        "American Beauty",
-        "Taxi Driver",
-        "Rang De Basanti",
-        "Black",
-        "Udaan",
-        "Kai Po Che",
-        "Raazi",
-        "URI: The Surgical Strike",
-        "Badlapur",
-        "Tamasha",
-        "Detective Byomkesh Bakshy",
-        "Wazir",
-        "Meri Pyaari Bindu",
-        "Aarakshan",
-        "Mulk"
-    ],
-    "hard": [
-      "Eternal Sunshine of the Spotless Mind",
-      "Synecdoche New York",
-      "Arrival",
-      "There Will Be Blood",
-      "Masaan",
-      "Ship of Theseus",
-      "Court",
-      "Tumbbad",
-      "Ankhon Dekhi",
-      "Parched",
-      "Newton",
-      "Aligarh",
-        "The Lunchbox",
-        "Guzaarish",
-        "Stanley Ka Dabba",
-        "Johnny Gaddar",
-        "Psycho Raman",
-        "Tribhanga",
-        "Pagglait",
-        "Jalsa"
-      ]
-    },
-    "thriller": {
-      "easy": [
-        "The Matrix",
-        "Inception",
-        "Interstellar",
-        "Avatar",
-        "Joker",
-        "Drishyam",
-        "Kahaani",
-        "Talaash",
-        "Special 26",
-        "A Wednesday",
-        "Baby",
-        "Naam Shabana",
-        "Badla",
-        "Ittefaq",
-        "Raat Akeli Hai"
-      ],
-      "medium": [
-        "Se7en",
-        "The Sixth Sense",
-        "Gone Girl",
-        "Memento",
-        "Blade Runner 2049",
-        "Shutter Island",
-        "Zodiac",
-        "Prisoners",
-        "Rahasya",
-        "Ugly",
-        "Raman Raghav 2.0",
-        "Ek Hasina Thi",
-        "Manorama Six Feet Under",
-        "Gupt",
-        "Khiladi",
-        "Baazigar"
-      ],
-      "hard": [
-        "Donnie Darko",
-        "Coherence",
-        "Triangle",
-        "Predestination",
-        "NH10",
-        "Trapped",
-        "Mom",
-        "Kaun",
-        "Aamir",
-        "Johnny Gaddaar"
-      ]
-    },
-    "horror": {
-      "easy": [
-        "The Conjuring",
-        "A Quiet Place",
-        "Jaws",
-        "Scream",
-        "Ring",
-        "Raaz",
-        "Bhoot",
-        "1920",
-        "Ragini MMS",
-        "Stree"
-      ],
-      "medium": [
-        "The Shining",
-        "The Exorcist",
-        "Get Out",
-        "Hereditary",
-        "It Follows",
-        "Tumbbad",
-        "Pari",
-        "Bulbbul",
-        "Roohi",
-        "Bhediya"
-      ],
-      "hard": [
-        "Paranormal Activity",
-        "The Silence of the Lambs",
-        "The Witch",
-        "Midsommar",
-        "Pizza",
-        "Go Goa Gone",
-        "Ek Thi Daayan",
-        "13B",
-        "Phoonk"
-      ]
-    },
-    "romance": {
-      "easy": [
-        "Dilwale Dulhania Le Jayenge",
-        "Kuch Kuch Hota Hai",
-        "Kabhi Khushi Kabhie Gham",
-        "Kal Ho Naa Ho",
-        "Jab We Met",
-        "Veer Zaara",
-        "Mohabbatein",
-        "Hum Aapke Hain Koun",
-        "Maine Pyar Kiya",
-        "Qayamat se Qayamat Tak",
-        "The Notebook",
-        "La La Land",
-        "Love Actually",
-        "The Fault in Our Stars",
-        "Pretty Woman"
-      ],
-      "medium": [
-        "Eternal Sunshine of the Spotless Mind",
-        "Before Sunrise",
-        "500 Days of Summer",
-        "Silver Linings Playbook",
-        "Rockstar",
-        "Tamasha",
-        "Ae Dil Hai Mushkil",
-        "Yeh Jawaani Hai Deewani",
-        "Cocktail",
-        "Love Aaj Kal",
-        "Lootera",
-        "Aashiqui 2",
-        "Tu Jhoothi Main Makkaar",
-        "Jawaani Jaaneman"
-      ],
-      "hard": [
-        "Blue Valentine",
-        "Annie Hall",
-        "In the Mood for Love",
-        "Devdas",
-        "Hum Dil De Chuke Sanam",
-        "Teri Maang Sitaron Se Bhar Doon",
-        "Dulhan Wahi Jo Piya Man Bhaye",
-        "Thodasa Roomani Ho Jaye",
-        "Dilruba Tangewali",
-        "Shimla Mirchi",
-        "Jai Mummy Di"
-      ]
-    },
-    "animation": {
-      "easy": [
-        "The Lion King",
-        "Toy Story",
-        "Finding Nemo",
-        "Frozen",
-        "Cars",
-        "Up",
-        "Coco",
-        "Ratatouille",
-        "Inside Out",
-        "Moana",
-        "Zootopia",
-        "Tangled",
-        "Big Hero 6",
-        "The Incredibles",
-        "Shrek",
-        "Kung Fu Panda",
-        "How to Train Your Dragon",
-        "Spider-Man: Into the Spider-Verse"
-      ],
-      "medium": [
-        "Wall-E",
-        "Spirited Away",
-        "My Neighbor Totoro",
-        "Princess Mononoke",
-        "Howl's Moving Castle",
-        "The Iron Giant",
-        "Rango",
-        "Kubo and the Two Strings",
-        "Coraline"
-      ],
-      "hard": [
-        "Persepolis",
-        "Waltz with Bashir",
-        "The Triplets of Belleville",
-        "Anomalisa",
-        "Mary and Max"
-      ]
-    },
-    "classic": {
-      "easy": [
-        "Amar Akbar Anthony",
-        "Mughal-e-Azam",
-        "Mother India",
-        "Shree 420",
-        "Anand",
-        "Guide",
-        "Mera Naam Joker",
-        "Bobby",
-        "The Wizard of Oz",
-        "Casablanca",
-        "Gone with the Wind"
-      ],
-      "medium": [
-        "Pyaasa",
-        "Kaagaz Ke Phool",
-        "Sahib Bibi Aur Ghulam",
-        "Pakeezah",
-        "Silsila",
-        "Kabhie Kabhie",
-        "Chaudhvin Ka Chand",
-        "Chitchor",
-        "Gol Maal",
-        "Chashme Buddoor"
-      ],
-      "hard": [
-        "Andheri Raat Mein Diya Tere Haath Mein",
-        "Aaj Ka MLA Ram Avtar",
-        "Murde Ki Jaan Khatre Mein",
-        "Jal Bin Machhli Nritya Bin Bijli",
-        "Ghar Mein Ram Gali Mein Shyam",
-        "Allah Meharban To Gadha Pehalwan",
-        "Jahan Sati Wahan Bhagawan",
-        "Dr. Kotnis Ki Amar Kahani",
-        "Salim Langde Pe Mat Ro",
-        "Satah Se Uthata Aadmi"
-      ]
-    },
-    "recent": {
-      "easy": [
-        "Pathaan",
-        "Jawan",
-        "Dunki",
-        "Animal",
-        "Gadar 2",
-        "OMG 2",
-        "Adipurush",
-        "Rocky Aur Rani Kii Prem Kahaani",
-        "12th Fail",
-        "Sam Bahadur"
-      ],
-      "medium": [
-        "Chhatriwali",
-        "Shiv Shastri Balboa",
-        "Kanjoos Makhichoos",
-        "Zwigato",
-        "Sir Madam Sarpanch",
-        "Looop Lapeta",
-        "Toolsidas Junior",
-        "Jayeshbhai Jordaar",
-        "Gul Makai",
-        "Operation Parindey",
-        "Virgin Bhanupriya",
-        "Freddy",
-        "Atithi Bhooto Bhava"
-      ],
-      "hard": [
-        "Kuttey",
-        "Afwaah",
-        "Bheed",
-        "Gaslight",
-        "Selfiee",
-        "Shehzada"
-      ]
+    "series": {
+      "label": "Series",
+      "countries": {
+        "india": {
+          "label": "India Originals",
+          "genres": {
+            "crime_sagas": {
+              "label": "Crime Sagas",
+              "difficulty": {
+                "easy": [
+                  "Sacred Games",
+                  "Mirzapur",
+                  "Paatal Lok",
+                  "Delhi Crime",
+                  "Aarya",
+                  "Rana Naidu",
+                  "Special OPS",
+                  "Asur",
+                  "Aranyak",
+                  "Jubilee"
+                ],
+                "medium": [
+                  "Jamtara",
+                  "She",
+                  "Bhaukaal",
+                  "Criminal Justice",
+                  "Hostages",
+                  "The Family Man",
+                  "Rangbaaz",
+                  "The Gone Game",
+                  "Mumbai Diaries 26/11",
+                  "Kaala Paani"
+                ],
+                "hard": [
+                  "Powder",
+                  "Breathe",
+                  "Thinkistan",
+                  "Leila",
+                  "Selection Day",
+                  "Ray",
+                  "Ghoul",
+                  "Betaal",
+                  "Undekhi",
+                  "Taj Mahal 1989"
+                ]
+              }
+            },
+            "slice_of_life": {
+              "label": "Slice of Life",
+              "difficulty": {
+                "easy": [
+                  "Panchayat",
+                  "Gullak",
+                  "Kota Factory",
+                  "Little Things",
+                  "What The Folks",
+                  "TVF Pitchers",
+                  "TVF Aspirants",
+                  "Modern Love Mumbai",
+                  "Half CA",
+                  "Mismatched"
+                ],
+                "medium": [
+                  "Yeh Meri Family",
+                  "College Romance",
+                  "ImMature",
+                  "Engineering Girls",
+                  "Crushed",
+                  "Cubicles",
+                  "Hostel Daze",
+                  "Adulting",
+                  "Home Shanti",
+                  "Mind the Malhotras"
+                ],
+                "hard": [
+                  "Laakhon Mein Ek",
+                  "Permanent Roommates",
+                  "Official Chukyagiri",
+                  "Rise",
+                  "Baked",
+                  "Tripling",
+                  "Zeroes",
+                  "Please Find Attached",
+                  "Aam Aadmi Family",
+                  "Official CEOgiri"
+                ]
+              }
+            },
+            "fantasy_lab": {
+              "label": "Fantasy Lab",
+              "difficulty": {
+                "easy": [
+                  "Rocket Boys",
+                  "Ok Computer",
+                  "JL50",
+                  "Typewriter",
+                  "The Last Hour",
+                  "Ghoul",
+                  "Leila",
+                  "Dayaa",
+                  "The Whistleblower",
+                  "Aranyak"
+                ],
+                "medium": [
+                  "Kaala Paani",
+                  "Afsos",
+                  "Asur",
+                  "Nine Hours",
+                  "Grahan",
+                  "CAT",
+                  "Karm Yuddh",
+                  "Tantra",
+                  "Tandav",
+                  "Kingdom of Dreams"
+                ],
+                "hard": [
+                  "Yudh",
+                  "Ramyug",
+                  "Lalbazaar",
+                  "Jurm",
+                  "Bhram",
+                  "RejctX",
+                  "Metalfish",
+                  "Bhramrakshas",
+                  "Hawa Badle Hassu",
+                  "Hello Mini"
+                ]
+              }
+            }
+          }
+        },
+        "usa": {
+          "label": "USA",
+          "genres": {
+            "superhero_series": {
+              "label": "Superhero Series",
+              "difficulty": {
+                "easy": [
+                  "The Boys",
+                  "Loki",
+                  "WandaVision",
+                  "Ms. Marvel",
+                  "Hawkeye",
+                  "She-Hulk",
+                  "The Flash",
+                  "Arrow",
+                  "Supergirl",
+                  "DC's Legends of Tomorrow"
+                ],
+                "medium": [
+                  "Doom Patrol",
+                  "Titans",
+                  "Peacemaker",
+                  "Gotham",
+                  "Agents of S.H.I.E.L.D.",
+                  "Black Lightning",
+                  "Jessica Jones",
+                  "Luke Cage",
+                  "Iron Fist",
+                  "Smallville"
+                ],
+                "hard": [
+                  "Cloak & Dagger",
+                  "Runaways",
+                  "Constantine",
+                  "The Tick",
+                  "Heroes Reborn",
+                  "Agent Carter",
+                  "Inhumans",
+                  "Swamp Thing",
+                  "Watchmen",
+                  "Powers"
+                ]
+              }
+            },
+            "sitcom_wonders": {
+              "label": "Sitcom Wonders",
+              "difficulty": {
+                "easy": [
+                  "Friends",
+                  "The Office",
+                  "Brooklyn Nine-Nine",
+                  "Parks and Recreation",
+                  "Modern Family",
+                  "How I Met Your Mother",
+                  "The Big Bang Theory",
+                  "New Girl",
+                  "Schitt's Creek",
+                  "Ted Lasso"
+                ],
+                "medium": [
+                  "Community",
+                  "30 Rock",
+                  "Scrubs",
+                  "Arrested Development",
+                  "The Good Place",
+                  "Superstore",
+                  "Kim's Convenience",
+                  "Black-ish",
+                  "Happy Endings",
+                  "The IT Crowd"
+                ],
+                "hard": [
+                  "Cougar Town",
+                  "Better Off Ted",
+                  "Don't Trust the B---- in Apartment 23",
+                  "Trial & Error",
+                  "Great News",
+                  "Life in Pieces",
+                  "Enlisted",
+                  "Party Down",
+                  "The Middle",
+                  "Speechless"
+                ]
+              }
+            },
+            "mystery_obsessions": {
+              "label": "Mystery Obsessions",
+              "difficulty": {
+                "easy": [
+                  "Stranger Things",
+                  "Wednesday",
+                  "Manifest",
+                  "13 Reasons Why",
+                  "Lost",
+                  "Outer Banks",
+                  "The Umbrella Academy",
+                  "Locke & Key",
+                  "Shadow and Bone",
+                  "True Detective"
+                ],
+                "medium": [
+                  "Dark",
+                  "Mindhunter",
+                  "The Sinner",
+                  "Severance",
+                  "Yellowjackets",
+                  "Twin Peaks",
+                  "Alias",
+                  "Fringe",
+                  "Westworld",
+                  "The OA"
+                ],
+                "hard": [
+                  "Wayward Pines",
+                  "The Leftovers",
+                  "The Terror",
+                  "Night Sky",
+                  "Archive 81",
+                  "The Expanse",
+                  "Travelers",
+                  "Sense8",
+                  "The Outsider",
+                  "Under the Dome"
+                ]
+              }
+            }
+          }
+        },
+        "south_korea": {
+          "label": "South Korea",
+          "genres": {
+            "k_thrillers": {
+              "label": "K-Thrillers",
+              "difficulty": {
+                "easy": [
+                  "Squid Game",
+                  "Hellbound",
+                  "Sweet Home",
+                  "Vincenzo",
+                  "All of Us Are Dead",
+                  "Signal",
+                  "Kingdom",
+                  "Taxi Driver",
+                  "Mouse",
+                  "Big Mouth"
+                ],
+                "medium": [
+                  "Voice",
+                  "Stranger",
+                  "Beyond Evil",
+                  "Kingdom 2",
+                  "Save Me",
+                  "The Guest",
+                  "Bad and Crazy",
+                  "Hell Is Other People",
+                  "Inspector Koo",
+                  "Awaken"
+                ],
+                "hard": [
+                  "Tunnel",
+                  "Possessed",
+                  "365: Repeat the Year",
+                  "Tell Me What You Saw",
+                  "Watcher",
+                  "Children of Nobody",
+                  "Missing Noir M",
+                  "Life on Mars",
+                  "OCN's Trap",
+                  "God's Gift: 14 Days"
+                ]
+              }
+            },
+            "k_romance": {
+              "label": "K-Romance",
+              "difficulty": {
+                "easy": [
+                  "Crash Landing on You",
+                  "Business Proposal",
+                  "Hometown Cha-Cha-Cha",
+                  "It's Okay to Not Be Okay",
+                  "King the Land",
+                  "True Beauty",
+                  "My Love from the Star",
+                  "Heirs",
+                  "Legend of the Blue Sea",
+                  "Love Alarm"
+                ],
+                "medium": [
+                  "Weightlifting Fairy Kim Bok-joo",
+                  "While You Were Sleeping",
+                  "Her Private Life",
+                  "Because This Is My First Life",
+                  "Hospital Playlist",
+                  "My Roommate Is a Gumiho",
+                  "Strong Woman Do Bong Soon",
+                  "My Liberation Notes",
+                  "Extraordinary Attorney Woo",
+                  "Hotel Del Luna"
+                ],
+                "hard": [
+                  "Chicago Typewriter",
+                  "My Mister",
+                  "A Piece of Your Mind",
+                  "One Spring Night",
+                  "The Smile Has Left Your Eyes",
+                  "Temperature of Love",
+                  "Just Between Lovers",
+                  "When the Camellia Blooms",
+                  "Do You Like Brahms?",
+                  "Love in Contract"
+                ]
+              }
+            },
+            "k_historical": {
+              "label": "K-Historical",
+              "difficulty": {
+                "easy": [
+                  "Mr. Queen",
+                  "Moon Lovers: Scarlet Heart Ryeo",
+                  "The Red Sleeve",
+                  "Love in the Moonlight",
+                  "The King's Affection",
+                  "Empress Ki",
+                  "Six Flying Dragons",
+                  "100 Days My Prince",
+                  "Dong Yi",
+                  "Rookie Historian Goo Hae-ryung"
+                ],
+                "medium": [
+                  "The Crowned Clown",
+                  "Kingdom",
+                  "Arthdal Chronicles",
+                  "The Emperor: Owner of the Mask",
+                  "The Scholar Who Walks the Night",
+                  "My Country: The New Age",
+                  "Queen for Seven Days",
+                  "Hwarang",
+                  "Saimdang: Memoir of Colors",
+                  "Hyena"
+                ],
+                "hard": [
+                  "Jewel in the Palace",
+                  "Yi San",
+                  "Painter of the Wind",
+                  "Goddess of Fire",
+                  "The Princess' Man",
+                  "The King's Doctor",
+                  "Tree with Deep Roots",
+                  "Warrior Baek Dong-soo",
+                  "The Rebel",
+                  "The King's Face"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "phrases": {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { VideoStream } from './VideoStream';
 import { CameraPermission } from './CameraPermission';
 import { VideoControls } from './VideoControls';
@@ -6,12 +6,13 @@ import { DrawingCanvas } from './DrawingCanvas';
 import { useMediaStream } from '../hooks/useMediaStream';
 import { useWebRTC } from '../hooks/useWebRTC';
 import { wsService } from '../services/websocket';
+import type { GenreCatalogContent, GenreSelectionPayload } from '../types/game';
 
 interface ActorViewProps {
   word: string;
   timeLeft: number;
-  onGenreSelect?: (genre: string) => void;
-  availableGenres?: string[];
+  onGenreSelect?: (selection?: GenreSelectionPayload | null) => void;
+  genreCatalog?: GenreCatalogContent[];
   isSelectingGenre?: boolean;
   roomId: string;
   userId: string;
@@ -22,16 +23,99 @@ export const ActorView: React.FC<ActorViewProps> = ({
   word, 
   timeLeft, 
   onGenreSelect,
-  availableGenres = [],
+  genreCatalog = [],
   isSelectingGenre = false,
   roomId,
   userId,
   gameMode = 'both'
 }) => {
-  const [selectedGenre, setSelectedGenre] = useState<string>('');
   const [genreTimeout, setGenreTimeout] = useState<number>(10);
+  const [selectedContentType, setSelectedContentType] = useState<string>('');
+  const [selectedCountry, setSelectedCountry] = useState<string>('');
+  const [selectedGenreKey, setSelectedGenreKey] = useState<string>('');
   const [isVideoMode, setIsVideoMode] = useState<boolean>(false);
   const isWarning = timeLeft <= 10;
+  const autoSubmitRef = useRef(false);
+
+  const activeContent = useMemo(() => {
+    if (!genreCatalog.length) {
+      return undefined;
+    }
+    return genreCatalog.find(content => content.contentType === selectedContentType) || genreCatalog[0];
+  }, [genreCatalog, selectedContentType]);
+
+  const activeCountry = useMemo(() => {
+    if (!activeContent || !activeContent.countries.length) {
+      return undefined;
+    }
+    return activeContent.countries.find(country => country.country === selectedCountry) || activeContent.countries[0];
+  }, [activeContent, selectedCountry]);
+
+  const activeGenres = activeCountry?.genres || [];
+  const selectedGenreMeta = activeGenres.find(genre => genre.key === selectedGenreKey);
+
+  const allSelections = useMemo<GenreSelectionPayload[]>(() => {
+    if (!genreCatalog.length) {
+      return [];
+    }
+    const combos: GenreSelectionPayload[] = [];
+    genreCatalog.forEach(content => {
+      content.countries.forEach(country => {
+        country.genres.forEach(genre => {
+          combos.push({
+            contentType: content.contentType,
+            country: country.country,
+            genre: genre.genre,
+            key: genre.key,
+          });
+        });
+      });
+    });
+    return combos;
+  }, [genreCatalog]);
+
+  useEffect(() => {
+    if (isSelectingGenre) {
+      setGenreTimeout(10);
+      autoSubmitRef.current = false;
+    }
+  }, [isSelectingGenre]);
+
+  useEffect(() => {
+    if (!genreCatalog.length) {
+      if (selectedContentType) {
+        setSelectedContentType('');
+      }
+      return;
+    }
+    if (!selectedContentType || !genreCatalog.some(content => content.contentType === selectedContentType)) {
+      setSelectedContentType(genreCatalog[0].contentType);
+    }
+  }, [genreCatalog, selectedContentType]);
+
+  useEffect(() => {
+    if (!activeContent || !activeContent.countries.length) {
+      if (selectedCountry) {
+        setSelectedCountry('');
+      }
+      return;
+    }
+    if (!selectedCountry || !activeContent.countries.some(country => country.country === selectedCountry)) {
+      setSelectedCountry(activeContent.countries[0].country);
+    }
+  }, [activeContent, selectedCountry]);
+
+  useEffect(() => {
+    if (!activeCountry || !activeCountry.genres.length) {
+      if (selectedGenreKey) {
+        setSelectedGenreKey('');
+      }
+      return;
+    }
+    if (!selectedGenreKey || !activeCountry.genres.some(genre => genre.key === selectedGenreKey)) {
+      setSelectedGenreKey(activeCountry.genres[0].key);
+    }
+  }, [activeCountry, selectedGenreKey]);
 
   // Camera and video stream management
   const {
@@ -59,30 +143,50 @@ export const ActorView: React.FC<ActorViewProps> = ({
 
   useEffect(() => {
     if (isSelectingGenre && genreTimeout > 0) {
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         setGenreTimeout(prev => prev - 1);
       }, 1000);
       return () => clearTimeout(timer);
     }
-    
-    if (isSelectingGenre && genreTimeout <= 0 && onGenreSelect) {
-      // Auto-select random if no selection made
-      onGenreSelect('');
-    }
-  }, [isSelectingGenre, genreTimeout, onGenreSelect]);
 
-  const handleGenreClick = (genre: string) => {
-    setSelectedGenre(genre);
+    if (isSelectingGenre && genreTimeout <= 0 && onGenreSelect && !autoSubmitRef.current) {
+      autoSubmitRef.current = true;
+      const selection = allSelections.length
+        ? allSelections[Math.floor(Math.random() * allSelections.length)]
+        : null;
+      if (selection) {
+        setSelectedContentType(selection.contentType);
+        setSelectedCountry(selection.country);
+        setSelectedGenreKey(selection.key);
+      }
+      onGenreSelect(selection);
+    }
+  }, [isSelectingGenre, genreTimeout, onGenreSelect, allSelections]);
+
+  const buildSelectionFromKey = (key: string): GenreSelectionPayload | null => {
+    return allSelections.find(selection => selection.key === key) || null;
+  };
+
+  const handleGenreClick = (genreKey: string) => {
+    setSelectedGenreKey(genreKey);
     if (onGenreSelect) {
-      onGenreSelect(genre);
+      onGenreSelect(buildSelectionFromKey(genreKey));
     }
   };
 
   const handleRandomGenre = () => {
-    setSelectedGenre('');
-    if (onGenreSelect) {
-      onGenreSelect('');
+    if (!onGenreSelect) {
+      return;
     }
+    const selection = allSelections.length
+      ? allSelections[Math.floor(Math.random() * allSelections.length)]
+      : null;
+    if (selection) {
+      setSelectedContentType(selection.contentType);
+      setSelectedCountry(selection.country);
+      setSelectedGenreKey(selection.key);
+    }
+    onGenreSelect(selection);
   };
 
   // Handle mode toggle (video <-> drawing)
@@ -130,55 +234,142 @@ export const ActorView: React.FC<ActorViewProps> = ({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const genreEmojis: Record<string, string> = {
-    action: '💥',
-    comedy: '😂',
-    drama: '🎭',
-    thriller: '🔪',
-    horror: '👻',
-    romance: '❤️',
-    animation: '🎨',
-    classic: '🎬',
-    recent: '🆕'
+    masala_action: '💥',
+    desi_comedy: '🤣',
+    family_drama: '🎭',
+    superhero_epics: '🦸',
+    sci_fi_icons: '🚀',
+    feelgood_hits: '🌈',
+    neo_thrillers: '🕵️',
+    romcom_magic: '💘',
+    historical_epics: '🏯',
+    crime_sagas: '🚓',
+    slice_of_life: '📚',
+    fantasy_lab: '🧪',
+    superhero_series: '⚡',
+    sitcom_wonders: '😂',
+    mystery_obsessions: '🌀',
+    k_thrillers: '🧟',
+    k_romance: '💞',
+    k_historical: '👑'
   };
 
   if (isSelectingGenre) {
+    if (!genreCatalog.length) {
+      return (
+        <div className="card mb-4">
+          <h2 className="text-4xl font-bang text-center text-black mb-4 uppercase transform -rotate-1">
+            🎬 LOADING COMIC CATALOG...
+          </h2>
+          <div className="card-blue rounded-xl p-6 text-center">
+            <p className="text-black font-comic font-bold text-lg">Fetching fresh clues from the multiverse!</p>
+            <p className="text-base text-black font-bang mt-2">AUTO-PICK IN {genreTimeout}s...</p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="card mb-4">
         <h2 className="text-4xl font-bang text-center text-black mb-4 uppercase transform -rotate-1">
-          🎬 CHOOSE YOUR GENRE!
+          🎬 PICK YOUR STORY ARC!
         </h2>
         
-        <div className="card-blue rounded-xl p-5 mb-6">
-          <p className="text-center text-black font-comic font-bold text-lg">
-            Pick a movie genre, or hit RANDOM!
+        <div className="card-blue rounded-xl p-5 mb-5 text-center">
+          <p className="text-black font-comic font-bold text-lg">
+            Movies or Series ➜ Country ➜ Genre. All comic-ready!
           </p>
-          <p className="text-center text-base text-black font-bang mt-2">
+          <p className="text-base text-black font-bang mt-2">
             AUTO-PICK IN {genreTimeout}s...
           </p>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
-          {availableGenres.map((genre) => (
-            <button
-              key={genre}
-              onClick={() => handleGenreClick(genre)}
-              className={`bg-white border-4 border-black rounded-xl p-5 hover:scale-105 transform transition-all shadow-comic hover:shadow-comic-lg comic-zoom ${
-                selectedGenre === genre ? 'ring-4 ring-comic-red scale-105 bg-comic-yellow' : ''
-              }`}
-            >
-              <div className="text-5xl mb-2">{genreEmojis[genre] || '🎥'}</div>
-              <div className="text-xl font-bang capitalize text-black uppercase">{genre}</div>
-            </button>
-          ))}
+        <div className="space-y-5">
+          <div>
+            <p className="text-xs font-bang text-black uppercase mb-2 tracking-widest">Step 1 · Format</p>
+            <div className="flex flex-wrap gap-2">
+              {genreCatalog.map((content) => (
+                <button
+                  key={content.contentType}
+                  onClick={() => setSelectedContentType(content.contentType)}
+                  className={`px-4 py-2 rounded-xl border-4 border-black text-sm font-bang uppercase shadow-comic transition-all ${
+                    content.contentType === (activeContent?.contentType || selectedContentType)
+                      ? 'bg-comic-yellow ring-4 ring-comic-red translate-y-0.5'
+                      : 'bg-white hover:bg-yellow-50'
+                  }`}
+                >
+                  {content.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {activeContent && activeContent.countries.length > 0 && (
+            <div>
+              <p className="text-xs font-bang text-black uppercase mb-2 tracking-widest">Step 2 · Country</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {activeContent.countries.map((country) => (
+                  <button
+                    key={country.country}
+                    onClick={() => setSelectedCountry(country.country)}
+                    className={`px-3 py-3 rounded-xl border-4 border-black text-sm font-bang uppercase shadow-comic transition-all ${
+                      country.country === (activeCountry?.country || selectedCountry)
+                        ? 'bg-comic-blue text-white ring-4 ring-black'
+                        : 'bg-white hover:bg-blue-50'
+                    }`}
+                  >
+                    {country.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <p className="text-xs font-bang text-black uppercase mb-2 tracking-widest">Step 3 · Genre</p>
+            {activeGenres.length ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {activeGenres.map((genre) => (
+                  <button
+                    key={genre.key}
+                    onClick={() => handleGenreClick(genre.key)}
+                    className={`bg-white border-4 border-black rounded-2xl p-4 text-left shadow-comic transition-all comic-zoom ${
+                      genre.key === selectedGenreKey ? 'ring-4 ring-comic-red bg-comic-yellow translate-y-0.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-5xl">{genreEmojis[genre.genre] || '🎥'}</div>
+                      <div className="text-xs font-bang text-black bg-white px-2 py-1 rounded-full border-2 border-black">
+                        ⭐ {genre.count} titles
+                      </div>
+                    </div>
+                    <div className="mt-3 text-xl font-bang uppercase text-black">{genre.label}</div>
+                    <p className="text-sm font-comic text-black opacity-70">Tap to lock this vibe in!</p>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="card-blue border-dashed border-4 border-black text-center py-6 font-comic font-bold text-black">
+                No genres available for this combo (yet)!
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="card-blue rounded-xl p-4 mt-5 text-center border-dashed border-4 border-black bg-yellow-50">
+          <p className="text-xs font-bang text-black tracking-widest">CURRENT PICK</p>
+          <p className="text-lg sm:text-xl font-bang text-black mt-1">
+            {(activeContent?.label || '---')} ➜ {(activeCountry?.label || '---')} ➜ {(selectedGenreMeta?.label || 'Random Surprise')}
+          </p>
         </div>
 
         <button
           onClick={handleRandomGenre}
-          className="w-full bg-comic-red text-white border-4 border-black rounded-xl p-6 hover:scale-105 transform transition-all shadow-comic-lg hover:shadow-comic-xl comic-zoom"
+          className="mt-5 w-full bg-comic-red text-white border-4 border-black rounded-xl p-6 hover:scale-105 transform transition-all shadow-comic-lg hover:shadow-comic-xl comic-zoom"
         >
           <div className="text-5xl mb-2">🎲</div>
-          <div className="text-2xl font-bang uppercase">Random Genre</div>
-          <div className="text-lg font-comic font-bold">Let fate decide!</div>
+          <div className="text-2xl font-bang uppercase">Random Combo</div>
+          <div className="text-lg font-comic font-bold">Spin the comic wheel!</div>
         </button>
       </div>
     );

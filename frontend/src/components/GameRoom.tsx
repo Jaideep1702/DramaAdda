@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { wsService } from '../services/websocket';
-import type { GameRoomState, DrawPoint } from '../types/game';
+import type { GameRoomState, DrawPoint, GenreCatalogContent, GenreSelectionPayload } from '../types/game';
 import { Leaderboard } from './Leaderboard';
 import { ChatBox } from './ChatBox';
 import { PlayerAvatar } from './PlayerAvatar';
@@ -37,7 +37,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   });
 
   const [currentHint, setCurrentHint] = useState<string>('');
-  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
+  const [genreCatalog, setGenreCatalog] = useState<GenreCatalogContent[]>([]);
   const [isSelectingGenre, setIsSelectingGenre] = useState<boolean>(false);
   const [actorId, setActorId] = useState<string>('');
   const [isVideoMode, setIsVideoMode] = useState<boolean>(false);
@@ -132,7 +132,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
         }
         break;
       case 'genre_list':
-        setAvailableGenres(message.genres || []);
+        setGenreCatalog(message.catalog || []);
         setIsSelectingGenre(true);
         addMessage('system', '🎬 Choose your genre for this round!');
         break;
@@ -368,8 +368,13 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
     }
   };
 
-  const handleGenreSelect = (genre: string) => {
-    wsService.send({ type: 'genre_select', genre });
+  const handleGenreSelect = (selection?: GenreSelectionPayload | null) => {
+    wsService.send({ 
+      type: 'genre_select', 
+      genre: selection?.key || '',
+      contentType: selection?.contentType,
+      country: selection?.country,
+    });
     setIsSelectingGenre(false);
   };
 
@@ -556,7 +561,7 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
                   word=""
                   timeLeft={state.timeLeft}
                   onGenreSelect={handleGenreSelect}
-                  availableGenres={availableGenres}
+                  genreCatalog={genreCatalog}
                   isSelectingGenre={true}
                   roomId={state.roomId}
                   userId={state.userId}

@@ -120,7 +120,7 @@ func (h *Hub) StartNextRound(room *Room) {
 
 	currentRound := room.CurrentRound
 	totalRounds := room.TotalRounds
-	
+
 	// Reset genre selection flag for this round
 	room.GenreSelectionDone = false
 
@@ -143,9 +143,11 @@ func (h *Hub) StartNextRound(room *Room) {
 	actorClient, exists := h.GetClient(actorID)
 	if exists {
 		genres := game.GetAvailableGenres()
+		catalog := game.GetGenreCatalogForClient()
 		genreListMessage, _ := json.Marshal(map[string]interface{}{
-			"type":   MsgTypeGenreList,
-			"genres": genres,
+			"type":    MsgTypeGenreList,
+			"genres":  genres,
+			"catalog": catalog,
 		})
 		actorClient.Send <- genreListMessage
 	}
@@ -154,7 +156,7 @@ func (h *Hub) StartNextRound(room *Room) {
 	// Genre will be selected via HandleGenreSelection
 	go func() {
 		time.Sleep(10 * time.Second)
-		
+
 		room.mu.Lock()
 		alreadyStarted := room.GenreSelectionDone
 		selectedGenre := room.SelectedGenre
@@ -206,10 +208,10 @@ func (h *Hub) HandleGenreSelection(room *Room, clientID string, genre string) {
 
 	room.SelectedGenre = genre
 	log.Printf("[GAME] Genre selected: %s (or random if empty)", genre)
-	
+
 	// Mark as done to prevent timeout from triggering again
 	room.GenreSelectionDone = true
-	
+
 	room.mu.Unlock()
 
 	// Immediately proceed to word selection (don't wait for timeout)
@@ -240,7 +242,7 @@ func (h *Hub) StartRoundWithWord(room *Room) {
 	if selectedGenre != "" {
 		// Get movie from selected genre
 		word, err = game.GetRandomMovieByGenre(selectedGenre, room.Difficulty)
-		category = "movie:" + selectedGenre
+		category = "title:" + selectedGenre
 		if err != nil {
 			log.Printf("[GAME] Error getting movie for genre %s: %v", selectedGenre, err)
 			// Fallback to random
@@ -319,7 +321,7 @@ func (h *Hub) StartTurnTimer(room *Room) {
 			room.TurnTimer = nil
 			room.mu.Unlock()
 		}()
-		
+
 		ticker := time.NewTicker(1 * time.Second)
 		defer ticker.Stop()
 
@@ -522,9 +524,11 @@ func (h *Hub) EndGame(room *Room) {
 		client, exists := room.Clients[clientID]
 		if exists {
 			leaderboard = append(leaderboard, map[string]interface{}{
-				"client_id": clientID,
-				"name":      client.Name,
-				"score":     score,
+				"id":          clientID,
+				"name":        client.Name,
+				"score":       score,
+				"avatar":      client.Avatar,
+				"avatarStyle": client.AvatarStyle,
 			})
 		}
 	}

@@ -40,12 +40,13 @@ type Room struct {
 	// CurrentWord is the word/movie being acted out
 	CurrentWord string
 
-	// WordCategory is the category of the current word ("movie" or "phrase")
+	// WordCategory indicates the category of the current word
+	// Example: "title:movies|india|masala_action" or "phrase"
 	WordCategory string
 
 	// SelectedGenre is the genre selected by the actor (optional, null means random)
 	SelectedGenre string
-	
+
 	// GenreSelectionDone tracks if genre selection completed (prevents double-start)
 	GenreSelectionDone bool
 
@@ -135,7 +136,7 @@ func NewRoom(id string) *Room {
 		Scores:           make(map[string]int),
 		PlayersReady:     make(map[string]bool),
 		HostID:           "", // Will be set when first player joins
-		
+
 		// WebRTC state
 		VideoModeEnabled: false,
 		PeerConnections:  make(map[string]bool),

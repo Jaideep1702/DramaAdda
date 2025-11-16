@@ -171,9 +171,36 @@ export interface DrawShapeMessage extends BaseMessage {
 }
 
 // Genre Selection Messages
+export interface GenreCatalogGenre {
+  genre: string;
+  label: string;
+  key: string;
+  count: number;
+}
+
+export interface GenreCatalogCountry {
+  country: string;
+  label: string;
+  genres: GenreCatalogGenre[];
+}
+
+export interface GenreCatalogContent {
+  contentType: string;
+  label: string;
+  countries: GenreCatalogCountry[];
+}
+
+export interface GenreSelectionPayload {
+  contentType: string;
+  country: string;
+  genre: string;
+  key: string;
+}
+
 export interface GenreListMessage extends BaseMessage {
   type: 'genre_list';
   genres: string[];
+  catalog?: GenreCatalogContent[];
 }
 
 export interface GenreSelectedMessage extends BaseMessage {
@@ -260,6 +287,8 @@ export interface ClearCanvasMessage {
 export interface GenreSelectMessage {
   type: 'genre_select';
   genre: string;
+  contentType?: string;
+  country?: string;
 }
 
 export type OutgoingMessage = 
