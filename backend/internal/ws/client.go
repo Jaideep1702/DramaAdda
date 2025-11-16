@@ -33,7 +33,7 @@ type Client struct {
 
 	// Avatar is the emoji/icon representing the player (e.g., "😀", "🎭", "🚀")
 	Avatar string
-	
+
 	// AvatarStyle is the style of the DiceBear avatar (e.g., "Human", "Robot")
 	AvatarStyle string
 
@@ -56,8 +56,8 @@ func NewClient(id, name, roomID string, conn *websocket.Conn, hub *Hub) *Client 
 	return &Client{
 		ID:          id,
 		Name:        name,
-		Avatar:      "happy",  // Default DiceBear seed
-		AvatarStyle: "Human",  // Default DiceBear style
+		Avatar:      "happy", // Default DiceBear seed
+		AvatarStyle: "Human", // Default DiceBear style
 		RoomID:      roomID,
 		Conn:        conn,
 		Send:        make(chan []byte, 256), // Buffered to prevent blocking
@@ -93,7 +93,7 @@ func (c *Client) ReadPump() {
 	// Configure WebSocket read settings
 	c.Conn.SetReadDeadline(time.Now().Add(pongWait))
 	c.Conn.SetReadLimit(maxMessageSize)
-	
+
 	// Set up pong handler (responds to ping messages automatically)
 	c.Conn.SetPongHandler(func(string) error {
 		c.Conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -193,26 +193,26 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		// Any player can trigger start if all are ready
 		if room.AreAllPlayersReady() {
 			log.Printf("[GAME] Start game requested in room %s", c.RoomID)
-			
+
 			// Get game mode from request (default to "both")
 			gameMode := "both"
 			if mode, ok := data["game_mode"].(string); ok {
 				gameMode = mode
 			}
-			
+
 			// Set game mode in room
 			room.mu.Lock()
 			room.GameMode = gameMode
 			room.mu.Unlock()
-			
+
 			log.Printf("[GAME] Game mode set to: %s for room %s", gameMode, c.RoomID)
-			
+
 			// Broadcast game configuration to all clients
 			c.Hub.broadcastToRoom(c.RoomID, map[string]interface{}{
 				"type":      "game_config",
 				"game_mode": gameMode,
 			})
-			
+
 			c.Hub.StartGame(room)
 		} else {
 			log.Printf("[CLIENT %s] Tried to start game but not all players are ready", c.ID)
@@ -292,11 +292,17 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		}
 
 	case "webrtc_offer":
-		// Actor is sending WebRTC offer to all guessers
+		// Actor is sending WebRTC offer to guessers
 		if room.IsActing(c.ID) {
-			log.Printf("[CLIENT %s] Relaying WebRTC offer to guessers", c.ID)
 			sdp, _ := data["sdp"].(map[string]interface{})
-			c.Hub.relayWebRTCOffer(room, c.ID, sdp)
+			target, _ := data["to"].(string)
+			if target != "" {
+				log.Printf("[CLIENT %s] Relaying targeted WebRTC offer to %s", c.ID, target)
+				c.Hub.relayWebRTCOfferTo(room, c.ID, target, sdp)
+			} else {
+				log.Printf("[CLIENT %s] Relaying broadcast WebRTC offer", c.ID)
+				c.Hub.relayWebRTCOffer(room, c.ID, sdp)
+			}
 		} else {
 			log.Printf("[CLIENT %s] Non-actor tried to send offer, ignoring", c.ID)
 		}
@@ -312,8 +318,18 @@ func (c *Client) handleGameMessage(msgType string, data map[string]interface{}) 
 		// Either side is sending ICE candidate
 		candidate, _ := data["candidate"].(map[string]interface{})
 		to, _ := data["to"].(string)
-		log.Printf("[CLIENT %s] Relaying ICE candidate to %s", c.ID, to)
-		c.Hub.relayICECandidate(room, c.ID, to, candidate)
+		if to == "" {
+			// No specific target - broadcast to everyone except sender (actor broadcasting to all guessers)
+			log.Printf("[CLIENT %s] Broadcasting ICE candidate to room %s", c.ID, c.RoomID)
+			c.Hub.broadcastToRoomExcept(c.RoomID, c.ID, map[string]interface{}{
+				"type":      MsgTypeICECandidate,
+				"candidate": candidate,
+				"from":      c.ID,
+			})
+		} else {
+			log.Printf("[CLIENT %s] Relaying ICE candidate to %s", c.ID, to)
+			c.Hub.relayICECandidate(room, c.ID, to, candidate)
+		}
 
 	case "video_mode_toggle":
 		// Actor toggling video mode on/off
@@ -341,7 +357,7 @@ func (c *Client) WritePump() {
 	// Create a ticker for sending ping messages
 	// Pings keep the connection alive and detect dead connections
 	ticker := time.NewTicker(pingPeriod)
-	
+
 	defer func() {
 		ticker.Stop()
 		c.Conn.Close()
@@ -381,4 +397,3 @@ func (c *Client) WritePump() {
 		}
 	}
 }
-

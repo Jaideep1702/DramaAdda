@@ -34,16 +34,16 @@ type Hub struct {
 
 	// mu protects concurrent access to Rooms and Clients maps
 	mu sync.RWMutex
-	
+
 	// ctx is used for graceful shutdown
 	ctx context.Context
-	
+
 	// cancel is used to signal shutdown
 	cancel context.CancelFunc
-	
+
 	// done signals when hub has completely shut down
 	done chan struct{}
-	
+
 	// roomCleanupTicker periodically cleans up inactive rooms
 	roomCleanupTicker *time.Ticker
 }
@@ -67,15 +67,15 @@ func NewHub() *Hub {
 // Shutdown gracefully shuts down the hub
 func (h *Hub) Shutdown() {
 	log.Println("[HUB] Initiating graceful shutdown...")
-	
+
 	// Stop accepting new connections
 	h.cancel()
-	
+
 	// Stop the cleanup ticker
 	if h.roomCleanupTicker != nil {
 		h.roomCleanupTicker.Stop()
 	}
-	
+
 	// Close all client connections
 	h.mu.Lock()
 	for _, client := range h.Clients {
@@ -83,10 +83,10 @@ func (h *Hub) Shutdown() {
 		client.Conn.Close()
 	}
 	h.mu.Unlock()
-	
+
 	// Wait for hub to finish processing
 	<-h.done
-	
+
 	log.Println("[HUB] Shutdown complete")
 }
 
@@ -115,7 +115,7 @@ func (h *Hub) Run() {
 		case message := <-h.Broadcast:
 			// Someone sent a message
 			h.handleBroadcast(message)
-			
+
 		case <-h.roomCleanupTicker.C:
 			// Periodic cleanup of inactive rooms
 			h.cleanupInactiveRooms()
@@ -127,7 +127,7 @@ func (h *Hub) Run() {
 func (h *Hub) cleanupInactiveRooms() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	
+
 	// In production, you might want to track room creation/last activity time
 	// For now, we just clean up empty rooms
 	emptyRooms := make([]string, 0)
@@ -135,16 +135,16 @@ func (h *Hub) cleanupInactiveRooms() {
 		room.mu.RLock()
 		isEmpty := len(room.Clients) == 0
 		room.mu.RUnlock()
-		
+
 		if isEmpty {
 			emptyRooms = append(emptyRooms, roomID)
 		}
 	}
-	
+
 	// Delete empty rooms
 	for _, roomID := range emptyRooms {
 		room := h.Rooms[roomID]
-		
+
 		// Cancel any active timers
 		room.mu.Lock()
 		if room.TurnTimer != nil {
@@ -152,11 +152,11 @@ func (h *Hub) cleanupInactiveRooms() {
 			room.TurnTimer = nil
 		}
 		room.mu.Unlock()
-		
+
 		delete(h.Rooms, roomID)
 		log.Printf("[HUB] Cleaned up empty room: %s", roomID)
 	}
-	
+
 	if len(emptyRooms) > 0 {
 		log.Printf("[HUB] Cleanup completed: removed %d empty rooms", len(emptyRooms))
 	}
@@ -204,6 +204,30 @@ func (h *Hub) handleRegister(client *Client) {
 	}
 
 	h.broadcastToRoom(client.RoomID, joinMessage)
+
+	// Send full player roster to the newly joined client
+	roomClients := room.GetClients()
+	playerList := make([]map[string]interface{}, 0, len(roomClients))
+	for _, c := range roomClients {
+		playerList = append(playerList, map[string]interface{}{
+			"id":          c.ID,
+			"name":        c.Name,
+			"avatar":      c.Avatar,
+			"avatarStyle": c.AvatarStyle,
+		})
+	}
+
+	rosterMessage := map[string]interface{}{
+		"type":    "system",
+		"action":  "player_list",
+		"players": playerList,
+	}
+
+	if rosterBytes, err := json.Marshal(rosterMessage); err == nil {
+		client.Send <- rosterBytes
+	} else {
+		log.Printf("[HUB] Error marshaling roster message: %v", err)
+	}
 }
 
 // handleUnregister processes a client disconnection
@@ -241,7 +265,7 @@ func (h *Hub) handleUnregister(client *Client) {
 				room.TurnTimer = nil
 			}
 			room.mu.Unlock()
-			
+
 			delete(h.Rooms, client.RoomID)
 			shouldDeleteRoom = true
 			log.Printf("[HUB] Deleted empty room: %s", client.RoomID)
@@ -257,7 +281,7 @@ func (h *Hub) handleUnregister(client *Client) {
 	case <-client.Send:
 		// Channel already closed
 	default:
-	close(client.Send)
+		close(client.Send)
 	}
 
 	// Broadcast leave message if needed
@@ -433,9 +457,39 @@ func (h *Hub) relayWebRTCOffer(room *Room, actorID string, sdp map[string]interf
 		"from": actorID,
 	}
 
-	// Send to all clients EXCEPT the actor
 	h.broadcastToRoomExcept(room.ID, actorID, payload)
-	log.Printf("[HUB] Relayed WebRTC offer from %s to guessers in room %s", actorID, room.ID)
+	log.Printf("[HUB] Relayed broadcast offer from %s to room %s", actorID, room.ID)
+}
+
+func (h *Hub) relayWebRTCOfferTo(room *Room, actorID string, targetID string, sdp map[string]interface{}) {
+	h.mu.RLock()
+	target, exists := h.Clients[targetID]
+	h.mu.RUnlock()
+
+	if !exists {
+		log.Printf("[HUB] Cannot relay offer: target %s not found", targetID)
+		return
+	}
+
+	payload := map[string]interface{}{
+		"type": MsgTypeWebRTCOffer,
+		"sdp":  sdp,
+		"from": actorID,
+		"to":   targetID,
+	}
+
+	messageBytes, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("[HUB] Error marshaling targeted offer: %v", err)
+		return
+	}
+
+	select {
+	case target.Send <- messageBytes:
+		log.Printf("[HUB] Relayed targeted offer from %s to %s", actorID, targetID)
+	default:
+		log.Printf("[HUB] Could not send targeted offer to %s, channel full", targetID)
+	}
 }
 
 // relayWebRTCAnswer sends guesser's answer to actor

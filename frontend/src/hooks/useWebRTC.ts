@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { webrtcService } from '../services/webrtc';
 import { wsService } from '../services/websocket';
+import type { WSPeerTargetedMessage } from '../types/webrtc';
 
 export type WebRTCRole = 'actor' | 'guesser';
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'failed';
@@ -11,28 +12,29 @@ export interface UseWebRTCOptions {
   role: WebRTCRole;
   roomId: string;
   userId: string;
-  actorId?: string; // Required for guesser, specifies who to connect to
-  localStream?: MediaStream | null; // For actor
-  enabled?: boolean; // Enable/disable WebRTC
-  onRemoteStream?: (stream: MediaStream) => void;
-  onConnectionStateChange?: (state: ConnectionState) => void;
-  onError?: (error: Error) => void;
+  targetId?: string;
+  localStream?: MediaStream | null;
+  enabled?: boolean;
+  onRemoteStream?: (stream: MediaStream, peerId: string) => void;
+  onConnectionStateChange?: (state: ConnectionState, peerId: string) => void;
+  onError?: (error: Error, peerId: string) => void;
 }
 
 export interface UseWebRTCReturn {
-  remoteStream: MediaStream | null;
-  connectionState: ConnectionState;
-  iceConnectionState: RTCIceConnectionState | null;
+  getRemoteStream: (peerId?: string) => MediaStream | null;
+  getConnectionState: (peerId?: string) => ConnectionState;
+  getIceConnectionState: (peerId?: string) => RTCIceConnectionState | null;
+  startConnection: (peerId?: string) => Promise<void>;
+  closeConnection: (peerId?: string) => void;
+  isConnected: (peerId?: string) => boolean;
   error: Error | null;
-  startConnection: () => Promise<void>;
-  closeConnection: () => void;
-  isConnected: boolean;
 }
 
 export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
   const {
     role,
-    actorId,
+    targetId,
+    userId,
     localStream,
     enabled = true,
     onRemoteStream,
@@ -40,234 +42,255 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
     onError,
   } = options;
 
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
-  const [iceConnectionState, setICEConnectionState] = useState<RTCIceConnectionState | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
   const isMounted = useRef(true);
-  const isInitializing = useRef(false);
-  const actorIdRef = useRef<string>(actorId || ''); // Track actorId in ref
+  const isInitializing = useRef<Set<string>>(new Set());
 
-  // Update actorId ref when prop changes
-  useEffect(() => {
-    actorIdRef.current = actorId || '';
-    console.log('[useWebRTC] actorId updated to:', actorIdRef.current);
-  }, [actorId]);
+  type PeerState = {
+    remoteStream: MediaStream | null;
+    connectionState: ConnectionState;
+    iceState: RTCIceConnectionState | null;
+  };
 
-  // Handle connection state changes
-  const handleConnectionStateChange = useCallback((state: RTCPeerConnectionState) => {
-    let mappedState: ConnectionState;
+  const peerStates = useRef<Map<string, PeerState>>(new Map());
 
-    switch (state) {
-      case 'connected':
-        mappedState = 'connected';
-        break;
-      case 'connecting':
-      case 'new':
-        mappedState = 'connecting';
-        break;
-      case 'failed':
-      case 'closed':
-        mappedState = 'failed';
-        break;
-      case 'disconnected':
-      default:
-        mappedState = 'disconnected';
-        break;
+  const ensurePeerState = useCallback((peerId: string): PeerState => {
+    if (!peerStates.current.has(peerId)) {
+      peerStates.current.set(peerId, {
+        remoteStream: null,
+        connectionState: 'disconnected',
+        iceState: null,
+      });
     }
-
-    if (isMounted.current) {
-      setConnectionState(mappedState);
-    }
-
-    if (onConnectionStateChange) {
-      onConnectionStateChange(mappedState);
-    }
-  }, [onConnectionStateChange]);
-
-  // Handle ICE connection state changes
-  const handleICEConnectionStateChange = useCallback((state: RTCIceConnectionState) => {
-    if (isMounted.current) {
-      setICEConnectionState(state);
-    }
+    return peerStates.current.get(peerId)!;
   }, []);
 
-  // Handle remote stream
-  const handleRemoteStream = useCallback((stream: MediaStream) => {
-    console.log('[useWebRTC] Remote stream received:', stream.id);
+  const updatePeerState = useCallback((peerId: string, partial: Partial<PeerState>) => {
+    const next = { ...ensurePeerState(peerId), ...partial };
+    peerStates.current.set(peerId, next);
+  }, [ensurePeerState]);
 
-    if (isMounted.current) {
-      setRemoteStream(stream);
-    }
+  const handleConnectionStateChange = useCallback(
+    (peerId: string, state: RTCPeerConnectionState) => {
+      let mapped: ConnectionState;
+      switch (state) {
+        case 'connected':
+          mapped = 'connected';
+          break;
+        case 'new':
+        case 'connecting':
+          mapped = 'connecting';
+          break;
+        case 'failed':
+        case 'closed':
+          mapped = 'failed';
+          break;
+        default:
+          mapped = 'disconnected';
+      }
+      if (isMounted.current) {
+        updatePeerState(peerId, { connectionState: mapped });
+      }
+      onConnectionStateChange?.(mapped, peerId);
+    },
+    [onConnectionStateChange, updatePeerState],
+  );
 
-    if (onRemoteStream) {
-      onRemoteStream(stream);
-    }
-  }, [onRemoteStream]);
+  const handleICEConnectionStateChange = useCallback(
+    (peerId: string, state: RTCIceConnectionState) => {
+      if (isMounted.current) {
+        updatePeerState(peerId, { iceState: state });
+      }
+    },
+    [updatePeerState],
+  );
 
-  // Handle errors
-  const handleError = useCallback((err: Error) => {
-    console.error('[useWebRTC] Error:', err);
+  const handleRemoteStream = useCallback(
+    (peerId: string, stream: MediaStream) => {
+      console.log('[useWebRTC] Remote stream', stream.id, 'for peer', peerId);
+      if (isMounted.current) {
+        updatePeerState(peerId, { remoteStream: stream });
+      }
+      onRemoteStream?.(stream, peerId);
+    },
+    [onRemoteStream, updatePeerState],
+  );
 
-    if (isMounted.current) {
-      setError(err);
-      setConnectionState('failed');
-    }
+  const handleError = useCallback(
+    (peerId: string, err: Error) => {
+      console.error('[useWebRTC] Error for peer', peerId, err);
+      if (isMounted.current) {
+        setError(err);
+        updatePeerState(peerId, { connectionState: 'failed' });
+      }
+      onError?.(err, peerId);
+    },
+    [onError, updatePeerState],
+  );
 
-    if (onError) {
-      onError(err);
-    }
-  }, [onError]);
+  const webrtcByPeer = useRef<Map<string, typeof webrtcService>>(new Map());
 
-  // Handle ICE candidate
-  const handleICECandidate = useCallback((candidate: RTCIceCandidate) => {
-    console.log('[useWebRTC] Sending ICE candidate via WebSocket, actorId:', actorIdRef.current);
+  const getServiceForPeer = useCallback(
+    (peerId: string) => {
+      if (!webrtcByPeer.current.has(peerId)) {
+        webrtcByPeer.current.set(peerId, webrtcService.createInstance());
+      }
+      return webrtcByPeer.current.get(peerId)!;
+    },
+    [],
+  );
 
-    // Send ICE candidate to peer via WebSocket
-    wsService.send({
-      type: 'ice_candidate',
-      candidate: {
-        candidate: candidate.candidate,
-        sdpMid: candidate.sdpMid,
-        sdpMLineIndex: candidate.sdpMLineIndex,
-      },
-      to: role === 'actor' ? undefined : actorIdRef.current, // Actor broadcasts, guesser sends to actor
-    });
-  }, [role]);
+  const handleICECandidate = useCallback(
+    (peerId: string, candidate: RTCIceCandidate) => {
+      wsService.send({
+        type: 'ice_candidate',
+        candidate: {
+          candidate: candidate.candidate,
+          sdpMid: candidate.sdpMid,
+          sdpMLineIndex: candidate.sdpMLineIndex,
+        },
+        to: peerId,
+      });
+    },
+    [],
+  );
 
   // Start WebRTC connection
-  const startConnection = useCallback(async () => {
-    if (!enabled) {
-      console.log('[useWebRTC] WebRTC disabled, not starting');
-      return;
-    }
+  const startConnection = useCallback(
+    async (peerId?: string) => {
+      const target = peerId || targetId;
+      if (!target) {
+        console.warn('[useWebRTC] No target specified for startConnection');
+        return;
+      }
+      if (!enabled) {
+        console.log('[useWebRTC] WebRTC disabled');
+        return;
+      }
+      if (isInitializing.current.has(target)) {
+        console.log('[useWebRTC] Already starting connection for', target);
+        return;
+      }
+      const service = getServiceForPeer(target);
 
-    if (isInitializing.current) {
-      console.log('[useWebRTC] Already initializing, skipping');
-      return;
-    }
+      try {
+        isInitializing.current.add(target);
+        updatePeerState(target, { connectionState: 'connecting' });
+        setError(null);
 
-    try {
-      isInitializing.current = true;
-      setError(null);
-      setConnectionState('connecting');
-
-      console.log('[useWebRTC] Starting WebRTC connection as:', role);
-
-      // Set up callbacks
-      webrtcService.setCallbacks({
-        onRemoteStream: handleRemoteStream,
-        onICECandidate: handleICECandidate,
-        onConnectionStateChange: handleConnectionStateChange,
-        onICEConnectionStateChange: handleICEConnectionStateChange,
-        onError: handleError,
-      });
-
-      // Initialize peer connection
-      webrtcService.initializePeerConnection();
-
-      if (role === 'actor') {
-        // Actor: Add local stream and create offer
-        if (!localStream) {
-          throw new Error('Local stream is required for actor role');
-        }
-
-        console.log('[useWebRTC] Actor: Adding local stream and creating offer');
-        webrtcService.addLocalStream();
-
-        const offer = await webrtcService.createOffer();
-
-        console.log('[useWebRTC] Actor: Sending offer via WebSocket');
-        // Send offer to all guessers via WebSocket
-        wsService.send({
-          type: 'webrtc_offer',
-          sdp: offer,
+        service.setCallbacks({
+          onRemoteStream: (stream) => handleRemoteStream(target, stream),
+          onICECandidate: (candidate) => handleICECandidate(target, candidate),
+          onConnectionStateChange: (state) => handleConnectionStateChange(target, state),
+          onICEConnectionStateChange: (state) => handleICEConnectionStateChange(target, state),
+          onError: (err) => handleError(target, err),
         });
 
-      } else if (role === 'guesser') {
-        // Guesser: Wait for offer from actor (handled in WebSocket message handler)
-        console.log('[useWebRTC] Guesser: Waiting for offer from actor');
-      }
+        service.initializePeerConnection();
 
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to start WebRTC connection');
-      handleError(error);
-    } finally {
-      isInitializing.current = false;
-    }
-  }, [
-    enabled,
-    role,
-    localStream,
-    handleRemoteStream,
-    handleICECandidate,
-    handleConnectionStateChange,
-    handleICEConnectionStateChange,
-    handleError,
-  ]);
+        if (role === 'actor') {
+          if (!localStream) {
+            throw new Error('Local stream required');
+          }
+          service.setLocalStream(localStream);
+          service.addLocalStream();
+          const offer = await service.createOffer();
+          wsService.send({
+            type: 'webrtc_offer',
+            sdp: offer,
+            to: target,
+          });
+        } else {
+          console.log('[useWebRTC] Guesser waiting for offer', target);
+        }
+      } catch (err) {
+        const errorObj = err instanceof Error ? err : new Error('Failed to start WebRTC connection');
+        handleError(target, errorObj);
+      } finally {
+        isInitializing.current.delete(target);
+      }
+    },
+    [
+      enabled,
+      role,
+      localStream,
+      targetId,
+      getServiceForPeer,
+      updatePeerState,
+      handleRemoteStream,
+      handleICECandidate,
+      handleConnectionStateChange,
+      handleICEConnectionStateChange,
+      handleError,
+    ],
+  );
 
   // Close WebRTC connection
-  const closeConnection = useCallback(() => {
-    console.log('[useWebRTC] Closing WebRTC connection');
-    webrtcService.closePeerConnection();
-
-    if (isMounted.current) {
-      setRemoteStream(null);
-      setConnectionState('disconnected');
-      setICEConnectionState(null);
-      setError(null);
-    }
-  }, []);
+  const closeConnection = useCallback(
+    (peerId?: string) => {
+      const target = peerId || targetId;
+      if (!target) {
+        return;
+      }
+      console.log('[useWebRTC] Closing connection for', target);
+      const service = webrtcByPeer.current.get(target);
+      service?.closePeerConnection();
+      service?.stopLocalStream();
+      webrtcByPeer.current.delete(target);
+      peerStates.current.delete(target);
+      if (isMounted.current) {
+        setError(null);
+      }
+    },
+    [targetId],
+  );
 
   // Handle incoming WebRTC messages from WebSocket
   useEffect(() => {
     const handleWebRTCMessage = async (message: any) => {
       try {
-        if (message.type === 'webrtc_offer' && role === 'guesser') {
-          // Guesser receives offer from actor
-          console.log('[useWebRTC] Guesser: Received offer from actor:', message.from);
+        const typed = message as WSPeerTargetedMessage;
+        const addressMatches = !typed.to || typed.to === userId;
+        if (!addressMatches) {
+          return;
+        }
 
-          // Save the actorId from the offer message
-          if (message.from) {
-            actorIdRef.current = message.from;
-            console.log('[useWebRTC] Guesser: Updated actorId to:', actorIdRef.current);
+        if (typed.type === 'webrtc_offer' && role === 'guesser' && typed.from) {
+          const service = getServiceForPeer(typed.from);
+          if (!typed.sdp) {
+            throw new Error('Offer missing SDP');
           }
-
-          const answer = await webrtcService.handleOffer(message.sdp);
-
-          console.log('[useWebRTC] Guesser: Sending answer to actor');
+          const answer = await service.handleOffer(typed.sdp);
           wsService.send({
             type: 'webrtc_answer',
             sdp: answer,
-            to: message.from, // Send answer back to actor
+            to: typed.from,
           });
-
-        } else if (message.type === 'webrtc_answer' && role === 'actor') {
-          // Actor receives answer from guesser
-          console.log('[useWebRTC] Actor: Received answer from guesser:', message.from);
-
-          await webrtcService.handleAnswer(message.sdp);
-
-        } else if (message.type === 'ice_candidate') {
-          // Both actor and guesser can receive ICE candidates
-          console.log('[useWebRTC] Received ICE candidate from peer');
-
-          await webrtcService.handleICECandidate(message.candidate);
+        } else if (typed.type === 'webrtc_answer' && role === 'actor' && typed.from) {
+          if (!typed.sdp) {
+            throw new Error('Answer missing SDP');
+          }
+          const service = getServiceForPeer(typed.from);
+          await service.handleAnswer(typed.sdp);
+        } else if (typed.type === 'ice_candidate' && typed.from) {
+          if (!typed.candidate) {
+            throw new Error('ICE candidate missing payload');
+          }
+          const service = getServiceForPeer(typed.from);
+          await service.handleICECandidate(typed.candidate);
         }
       } catch (err) {
+        const peer = (message as any).from || targetId || 'unknown';
         const error = err instanceof Error ? err : new Error('Failed to handle WebRTC message');
-        handleError(error);
+        handleError(peer, error);
       }
     };
 
     // Subscribe to WebSocket messages
     const unsubscribe = wsService.onMessage(handleWebRTCMessage);
-
-    return () => {
-      unsubscribe();
-    };
-  }, [role, handleError]);
+    return () => unsubscribe();
+  }, [role, targetId, getServiceForPeer, handleError]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -278,13 +301,16 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    remoteStream,
-    connectionState,
-    iceConnectionState,
-    error,
+    getRemoteStream: (peerId?: string) => (peerId ? peerStates.current.get(peerId)?.remoteStream || null : null),
+    getConnectionState: (peerId?: string) =>
+      peerId ? peerStates.current.get(peerId)?.connectionState || 'disconnected' : 'disconnected',
+    getIceConnectionState: (peerId?: string) =>
+      peerId ? peerStates.current.get(peerId)?.iceState || null : null,
     startConnection,
     closeConnection,
-    isConnected: connectionState === 'connected',
+    isConnected: (peerId?: string) =>
+      peerId ? peerStates.current.get(peerId)?.connectionState === 'connected' : false,
+    error,
   };
 }
 

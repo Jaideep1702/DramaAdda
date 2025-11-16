@@ -20,9 +20,8 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
         <div className="p-4 space-y-3">
         {leaderboard.map((entry, index) => {
           const isWinner = gameOver && index === 0;
+          const avatarSeed = entry.avatar || entry.name || DEFAULT_AVATAR_SEED;
           const avatarStyle = entry.avatarStyle || DEFAULT_AVATAR_STYLE;
-          const avatarBaseSeed = entry.avatar || entry.name || DEFAULT_AVATAR_SEED;
-          const avatarSeed = `${avatarStyle}-${avatarBaseSeed}`;
           
           return (
             <div
@@ -43,6 +42,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
                 </div>
                 <PlayerAvatar 
                   seed={avatarSeed}
+                  style={avatarStyle}
                   size={52}
                   className="ring-4 ring-black shadow-comic flex-shrink-0"
                 />

@@ -32,15 +32,15 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
 
   // WebRTC connection management (guesser receives actor's video)
   const {
-    remoteStream,
-    connectionState,
+    getRemoteStream,
+    getConnectionState,
     isConnected,
     startConnection,
   } = useWebRTC({
     role: 'guesser',
     roomId,
     userId,
-    actorId,
+    targetId: actorId,
     enabled: isVideoMode,
   });
 
@@ -48,7 +48,7 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
   useEffect(() => {
     if (isVideoMode && actorId) {
       console.log('[GuesserView] Video mode enabled, starting WebRTC connection');
-      startConnection();
+      startConnection(actorId);
     }
   }, [isVideoMode, actorId, startConnection]);
 
@@ -68,10 +68,10 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
               <h3 className="text-2xl font-bang text-black text-center uppercase">📹 Video</h3>
               {isVideoMode ? (
                 <div>
-                  {!isConnected && (
+                  {!isConnected(actorId) && (
                     <div className="mb-3 p-4 card-blue rounded-lg text-center">
                       <p className="text-sm text-black font-comic font-bold">
-                        {connectionState === 'connecting' ? (
+                        {getConnectionState(actorId) === 'connecting' ? (
                           <span className="flex items-center justify-center gap-2">
                             <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -79,7 +79,7 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
                             </svg>
                             Connecting...
                           </span>
-                        ) : connectionState === 'failed' ? (
+                        ) : getConnectionState(actorId) === 'failed' ? (
                           <span className="text-comic-red">⚠️ Failed!</span>
                         ) : (
                           <span>Waiting...</span>
@@ -89,7 +89,7 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
                   )}
 
                   <VideoStream
-                    stream={remoteStream}
+                    stream={getRemoteStream(actorId)}
                     muted={false}
                     mirror={false}
                     label={`${actorName}'s Video`}
@@ -124,10 +124,10 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
           <div>
             {isVideoMode ? (
               <div>
-                {!isConnected && (
+                {!isConnected(actorId) && (
                   <div className="mb-4 p-4 bg-blue-50 rounded-lg text-center">
                     <p className="text-sm text-blue-700">
-                      {connectionState === 'connecting' ? (
+                      {getConnectionState(actorId) === 'connecting' ? (
                         <span className="flex items-center justify-center gap-2">
                           <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -135,7 +135,7 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
                           </svg>
                           Connecting to {actorName}'s video...
                         </span>
-                      ) : connectionState === 'failed' ? (
+                      ) : getConnectionState(actorId) === 'failed' ? (
                         <span className="text-red-600">
                           ⚠️ Video connection failed
                         </span>
@@ -147,7 +147,7 @@ export const GuesserView: React.FC<GuesserViewProps> = ({
                 )}
 
                 <VideoStream
-                  stream={remoteStream}
+                  stream={getRemoteStream(actorId)}
                   muted={false}
                   mirror={false}
                   label={`${actorName}'s Video`}

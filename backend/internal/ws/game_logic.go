@@ -240,8 +240,11 @@ func (h *Hub) StartRoundWithWord(room *Room) {
 	var err error
 
 	if selectedGenre != "" {
-		// Get movie from selected genre
-		word, err = game.GetRandomMovieByGenre(selectedGenre, room.Difficulty)
+		genreKey := fmt.Sprintf("%s|%s", selectedGenre, room.Difficulty)
+		lastPick := room.LastGenreSelections[genreKey]
+
+		// Get movie from selected genre, avoiding the last pick when possible
+		word, err = game.GetRandomMovieByGenre(selectedGenre, room.Difficulty, lastPick)
 		category = "title:" + selectedGenre
 		if err != nil {
 			log.Printf("[GAME] Error getting movie for genre %s: %v", selectedGenre, err)
@@ -251,6 +254,8 @@ func (h *Hub) StartRoundWithWord(room *Room) {
 				word = "Titanic"
 				category = "movie"
 			}
+		} else {
+			room.LastGenreSelections[genreKey] = word
 		}
 	} else {
 		// Get random word

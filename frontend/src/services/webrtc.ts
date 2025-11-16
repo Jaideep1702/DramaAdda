@@ -32,6 +32,7 @@ class WebRTCService {
   private localStream: MediaStream | null = null;
   private callbacks: WebRTCCallbacks = {};
   private config: WebRTCConfig;
+  private pendingCandidates: RTCIceCandidateInit[] = [];
 
   constructor(config?: Partial<WebRTCConfig>) {
     // Default STUN server configuration (free Google STUN servers)
@@ -43,6 +44,10 @@ class WebRTCService {
       ],
       ...config,
     };
+  }
+
+  createInstance(config?: Partial<WebRTCConfig>) {
+    return new WebRTCService(config);
   }
 
   // Set callbacks for WebRTC events
@@ -78,9 +83,7 @@ class WebRTCService {
       });
 
       // Notify callback
-      if (this.callbacks.onLocalStream) {
-        this.callbacks.onLocalStream(this.localStream);
-      }
+      this.callbacks.onLocalStream?.(this.localStream);
 
       return this.localStream;
     } catch (error) {
@@ -141,6 +144,7 @@ class WebRTCService {
     console.log('[WebRTC] Initializing peer connection with config:', this.config);
 
     this.peerConnection = new RTCPeerConnection(this.config);
+    this.pendingCandidates = [];
 
     // Handle ICE candidates
     this.peerConnection.onicecandidate = (event) => {
@@ -217,6 +221,10 @@ class WebRTCService {
     });
   }
 
+  setLocalStream(stream: MediaStream) {
+    this.localStream = stream;
+  }
+
   // Create WebRTC offer (actor side)
   async createOffer(): Promise<RTCSessionDescriptionInit> {
     if (!this.peerConnection) {
@@ -245,6 +253,7 @@ class WebRTCService {
 
     console.log('[WebRTC] Setting remote description (offer)...');
     await this.peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+    await this.flushPendingCandidates();
 
     console.log('[WebRTC] Creating answer...');
     const answer = await this.peerConnection.createAnswer();
@@ -267,12 +276,19 @@ class WebRTCService {
     console.log('[WebRTC] Setting remote description (answer)...');
     await this.peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
     console.log('[WebRTC] Answer set successfully');
+    await this.flushPendingCandidates();
   }
 
   // Handle received ICE candidate
   async handleICECandidate(candidate: RTCIceCandidateInit): Promise<void> {
     if (!this.peerConnection) {
       throw new Error('Peer connection not initialized');
+    }
+
+    if (!this.peerConnection.remoteDescription) {
+      console.log('[WebRTC] Remote description not set yet, queueing ICE candidate');
+      this.pendingCandidates.push(candidate);
+      return;
     }
 
     console.log('[WebRTC] Adding ICE candidate:', candidate.candidate);
@@ -355,6 +371,7 @@ class WebRTCService {
       this.peerConnection.close();
       this.peerConnection = null;
     }
+    this.pendingCandidates = [];
   }
 
   // Cleanup everything
@@ -364,6 +381,28 @@ class WebRTCService {
     this.closePeerConnection();
     this.callbacks = {};
     console.log('[WebRTC] Cleanup complete');
+  }
+
+  private async flushPendingCandidates(): Promise<void> {
+    if (!this.peerConnection || !this.peerConnection.remoteDescription) {
+      return;
+    }
+
+    if (this.pendingCandidates.length === 0) {
+      return;
+    }
+
+    console.log('[WebRTC] Flushing queued ICE candidates:', this.pendingCandidates.length);
+    while (this.pendingCandidates.length > 0) {
+      const candidate = this.pendingCandidates.shift();
+      if (candidate) {
+        try {
+          await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (err) {
+          console.error('[WebRTC] Failed to add queued ICE candidate:', err);
+        }
+      }
+    }
   }
 
   // Check if browser supports WebRTC

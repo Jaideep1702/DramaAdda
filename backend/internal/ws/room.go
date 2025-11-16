@@ -47,6 +47,9 @@ type Room struct {
 	// SelectedGenre is the genre selected by the actor (optional, null means random)
 	SelectedGenre string
 
+	// LastGenreSelections keeps track of the last movie served for each genre+difficulty combination
+	LastGenreSelections map[string]string
+
 	// GenreSelectionDone tracks if genre selection completed (prevents double-start)
 	GenreSelectionDone bool
 
@@ -122,20 +125,21 @@ func NewRoom(id string) *Room {
 		Broadcast: make(chan []byte, 256), // Buffered channel to prevent blocking
 
 		// Game state initialization
-		GameStarted:      false,
-		CurrentRound:     0,
-		TotalRounds:      0,  // Will be set when game starts
-		TurnDuration:     60, // Default: 60 seconds per turn
-		Difficulty:       "easy",
-		TurnOrder:        make([]string, 0),
-		CurrentTurnIndex: 0,
-		CorrectGuessers:  make(map[string]bool),
-		GuessOrder:       make([]string, 0),
-		WrongAttempts:    make(map[string]int),
-		MaxAttempts:      3, // Default: 3 wrong attempts allowed
-		Scores:           make(map[string]int),
-		PlayersReady:     make(map[string]bool),
-		HostID:           "", // Will be set when first player joins
+		GameStarted:         false,
+		CurrentRound:        0,
+		TotalRounds:         0,  // Will be set when game starts
+		TurnDuration:        60, // Default: 60 seconds per turn
+		Difficulty:          "easy",
+		TurnOrder:           make([]string, 0),
+		CurrentTurnIndex:    0,
+		CorrectGuessers:     make(map[string]bool),
+		GuessOrder:          make([]string, 0),
+		WrongAttempts:       make(map[string]int),
+		MaxAttempts:         3, // Default: 3 wrong attempts allowed
+		Scores:              make(map[string]int),
+		PlayersReady:        make(map[string]bool),
+		HostID:              "", // Will be set when first player joins
+		LastGenreSelections: make(map[string]string),
 
 		// WebRTC state
 		VideoModeEnabled: false,

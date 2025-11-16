@@ -1,12 +1,88 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { wsService } from '../services/websocket';
-import type { GameRoomState, DrawPoint, GenreCatalogContent, GenreSelectionPayload } from '../types/game';
+import type { GameRoomState, DrawPoint, GenreCatalogContent, GenreSelectionPayload, PlayerInfo, LeaderboardEntry } from '../types/game';
 import { Leaderboard } from './Leaderboard';
 import { ChatBox } from './ChatBox';
 import { PlayerAvatar } from './PlayerAvatar';
 import { ActorView } from './ActorView';
 import { GuesserView } from './GuesserView';
 import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE } from '../utils/avatar';
+
+type PlayerPatch = Partial<PlayerInfo> & { id?: string; name?: string };
+
+const resolvePlayerName = (name?: string, fallback?: string) =>
+  name?.trim() || fallback || 'Player';
+
+const applyPlayerPatch = (players: PlayerInfo[], patch: PlayerPatch): PlayerInfo[] => {
+  if (!patch.id) {
+    return players;
+  }
+
+  const next = [...players];
+  const existingIndex = next.findIndex((player) => player.id === patch.id);
+  const existing = existingIndex >= 0 ? next[existingIndex] : undefined;
+
+  const base: PlayerInfo =
+    existing ||
+    ({
+      id: patch.id,
+      name: resolvePlayerName(patch.name),
+      score: typeof patch.score === 'number' ? patch.score : 0,
+      avatar: patch.avatar || DEFAULT_AVATAR_SEED,
+      avatarStyle: patch.avatarStyle || DEFAULT_AVATAR_STYLE,
+      isReady: patch.isReady ?? false,
+    } as PlayerInfo);
+
+  const updated: PlayerInfo = {
+    ...base,
+    ...patch,
+    name: resolvePlayerName(patch.name, base.name),
+    avatar: patch.avatar || base.avatar,
+    avatarStyle: patch.avatarStyle || base.avatarStyle,
+    score: typeof patch.score === 'number' ? patch.score : base.score,
+    isReady: patch.isReady ?? base.isReady,
+  };
+
+  if (existingIndex >= 0) {
+    next[existingIndex] = updated;
+  } else {
+    next.push(updated);
+  }
+
+  return next;
+};
+
+const removePlayerById = (players: PlayerInfo[], id?: string) => {
+  if (!id) {
+    return players;
+  }
+  return players.filter((player) => player.id !== id);
+};
+
+const setPlayerReadyState = (players: PlayerInfo[], id?: string, ready?: boolean) => {
+  if (!id) {
+    return players;
+  }
+  return players.map((player) =>
+    player.id === id ? { ...player, isReady: ready ?? player.isReady } : player,
+  );
+};
+
+const mergePlayersFromLeaderboard = (
+  players: PlayerInfo[],
+  leaderboard: LeaderboardEntry[] = [],
+) =>
+  leaderboard.reduce(
+    (acc, entry) =>
+      applyPlayerPatch(acc, {
+        id: entry.id,
+        name: entry.name,
+        score: entry.score,
+        avatar: entry.avatar,
+        avatarStyle: entry.avatarStyle,
+      }),
+    players,
+  );
 
 interface GameRoomProps {
   roomId: string;
@@ -160,21 +236,27 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   };
 
   const handleSystemMessage = (message: any) => {
-    if (message.action === 'join') {
+    if (message.action === 'player_list' && Array.isArray(message.players)) {
       setState(prev => ({
         ...prev,
-        playerCount: message.client_count || prev.playerCount,
-        isConnected: true,
+        players: message.players.map((player: any) => ({
+          id: player.id || player.user_id || '',
+          name: player.name || player.user_name || 'Player',
+          score: player.score ?? 0,
+          avatar: player.avatar || DEFAULT_AVATAR_SEED,
+          avatarStyle: player.avatarStyle || DEFAULT_AVATAR_STYLE,
+          isReady: !!player.isReady,
+        })),
       }));
-      // Check if I'm the host (first player)
-      if (message.client_count === 1) {
-        setState(prev => ({ ...prev, isHost: true }));
-      }
-      addMessage('system', message.message);
-    } else if (message.action === 'ready') {
-      addMessage('system', message.message);
-    } else if (message.message && message.message.includes('returned to lobby')) {
-      // Room has returned to lobby after game over
+      return;
+    }
+    const action = message.action;
+    const text = message.message;
+    const playerId = message.user_id || message.client_id || message.userId || message.clientId || '';
+    const playerName =
+      message.user_name || message.client_name || message.userName || message.clientName || '';
+
+    if (text && text.includes('returned to lobby')) {
       console.log('[GameRoom] Room returned to lobby, resetting state');
       setState(prev => ({
         ...prev,
@@ -185,11 +267,73 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
         actorName: null,
         timeLeft: 60,
         leaderboard: [],
+        players: prev.players.map(player => ({ ...player, isReady: false })),
       }));
-      addMessage('system', message.message);
-    } else {
-      // For any other system messages
-      addMessage('system', message.message);
+      if (text) {
+        addMessage('system', text);
+      }
+      return;
+    }
+
+    switch (action) {
+      case 'join':
+        setState(prev => {
+          const updatedPlayers = applyPlayerPatch(prev.players, {
+            id: playerId,
+            name: playerName,
+            avatar: message.avatar,
+            avatarStyle: message.avatarStyle,
+          });
+
+          const updates: Partial<GameRoomState> = {
+            playerCount: message.client_count ?? prev.playerCount,
+            isConnected: true,
+            players: updatedPlayers,
+          };
+
+          if (!prev.isHost && message.client_count === 1) {
+            updates.isHost = true;
+          }
+
+          if (playerName && playerName.trim() === prev.userName.trim()) {
+            updates.userId = playerId || prev.userId;
+            updates.userAvatar = message.avatar || prev.userAvatar;
+            updates.userAvatarStyle = message.avatarStyle || prev.userAvatarStyle;
+          }
+
+          return { ...prev, ...updates };
+        });
+        if (text) {
+          addMessage('system', text);
+        }
+        return;
+
+      case 'leave':
+        setState(prev => ({
+          ...prev,
+          playerCount: message.client_count ?? Math.max(prev.playerCount - 1, 0),
+          players: removePlayerById(prev.players, playerId),
+        }));
+        if (text) {
+          addMessage('system', text);
+        }
+        return;
+
+      case 'ready':
+      case 'unready':
+        setState(prev => ({
+          ...prev,
+          players: setPlayerReadyState(prev.players, playerId, action === 'ready'),
+        }));
+        if (text) {
+          addMessage('system', text);
+        }
+        return;
+
+      default:
+        if (text) {
+          addMessage('system', text);
+        }
     }
   };
 
@@ -220,16 +364,20 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
   const handleTurnEnd = (message: any) => {
     console.log('[GameRoom] handleTurnEnd called, setting gameState to ROUND_END');
     console.log('[GameRoom] Leaderboard data:', message.leaderboard);
-    
-    // Update user score from leaderboard
-    const myScore = message.leaderboard?.find((entry: any) => entry.name === userName)?.score || 0;
-    
-    setState(prev => ({
-      ...prev,
-      gameState: 'ROUND_END',
-      leaderboard: message.leaderboard || [],
-      userScore: myScore,
-    }));
+
+    const leaderboardEntries: LeaderboardEntry[] = message.leaderboard || [];
+
+    setState(prev => {
+      const myScore =
+        leaderboardEntries.find((entry) => entry.name === prev.userName)?.score || prev.userScore;
+      return {
+        ...prev,
+        gameState: 'ROUND_END',
+        leaderboard: leaderboardEntries,
+        userScore: myScore,
+        players: mergePlayersFromLeaderboard(prev.players, leaderboardEntries),
+      };
+    });
     
     console.log('[GameRoom] State updated to ROUND_END');
     
@@ -249,10 +397,12 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
 
   const handleGameOver = (message: any) => {
     console.log('[GameRoom] Game Over! Final leaderboard:', message.leaderboard);
+    const leaderboardEntries: LeaderboardEntry[] = message.leaderboard || [];
     setState(prev => ({
       ...prev,
       gameState: 'GAME_OVER',
-      leaderboard: message.leaderboard || [],
+      leaderboard: leaderboardEntries,
+      players: mergePlayersFromLeaderboard(prev.players, leaderboardEntries),
     }));
     addMessage('game', message.message);
     // Removed alert() - now showing in-app UI with leaderboard
@@ -417,12 +567,12 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="relative">
-                  <PlayerAvatar 
-                    seed={safeAvatar}
-                    style={safeAvatarStyle}
-                    size={52}
-                    className="ring-4 ring-black"
-                  />
+                <PlayerAvatar 
+                  seed={state.userAvatar || DEFAULT_AVATAR_SEED}
+                  style={state.userAvatarStyle || DEFAULT_AVATAR_STYLE}
+                  size={52}
+                  className="ring-4 ring-black"
+                />
                 <div className="absolute -bottom-1 -right-1 bg-green-500 w-5 h-5 rounded-full border-2 border-black"></div>
               </div>
               <div>
@@ -454,12 +604,47 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
               </span>
             </div>
           </div>
+          {state.players.length > 0 && (
+            <div className="w-full mt-3 overflow-x-auto">
+              <div className="flex gap-3 min-w-max pr-2">
+                {state.players.map((player) => (
+                  <div
+                    key={player.id || player.name}
+                    className="flex items-center gap-2 bg-white px-3 py-2 rounded-xl border-2 border-black shadow-comic"
+                  >
+                    <div className="relative">
+                      <PlayerAvatar
+                        seed={player.avatar || player.name || DEFAULT_AVATAR_SEED}
+                        style={player.avatarStyle || DEFAULT_AVATAR_STYLE}
+                        size={36}
+                        className="ring-2 ring-black"
+                      />
+                      <span
+                        className={`absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-black ${
+                          player.isReady ? 'bg-green-500' : 'bg-gray-400'
+                        }`}
+                        title={player.isReady ? 'Ready' : 'Not ready'}
+                      />
+                    </div>
+                    <div className="leading-tight">
+                      <div className="font-bang text-xs uppercase text-black">{player.name}</div>
+                      <div className="text-[11px] font-comic text-black opacity-80">
+                        {player.score ?? 0} pts
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Game Controls (Lobby) */}
         {state.gameState === 'LOBBY' && (
-          <div className="card mb-2">
-            <div className="text-center space-y-4">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-2 mb-2">
+            <div className="xl:col-span-2">
+              <div className="card h-full mb-0">
+                <div className="text-center space-y-4">
               <div>
                 <h2 className="text-4xl font-bang text-black mb-2 transform -rotate-2">WAITING FOR PLAYERS...</h2>
                 <p className="text-lg text-black font-comic font-bold">Get ready for epic charades action! 💥</p>
@@ -552,15 +737,26 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
                   <p className="font-bang text-lg uppercase">⚠️ Need 2+ Players!</p>
                 </div>
               )}
+                </div>
+              </div>
+            </div>
+            <div className="xl:col-span-1">
+              <ChatBox
+                messages={state.messages}
+                onSendMessage={handleSendMessage}
+                isActor={false}
+                messagesEndRef={messagesEndRef}
+              />
             </div>
           </div>
         )}
 
-        {/* Actor View - Genre Selection or Acting with Video/Drawing */}
-        {state.gameState === 'PLAYING' && state.isActor && (
+        {/* Playing Layout */}
+        {state.gameState === 'PLAYING' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
             <div className="lg:col-span-2">
-              {isSelectingGenre ? (
+              {state.isActor ? (
+                isSelectingGenre ? (
                 <ActorView
                   word=""
                   timeLeft={state.timeLeft}
@@ -569,52 +765,36 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
                   isSelectingGenre={true}
                   roomId={state.roomId}
                   userId={state.userId}
+                  players={state.players}
                   gameMode={gameMode}
                 />
-              ) : state.currentWord ? (
-                <ActorView
-                  word={state.currentWord}
+                ) : state.currentWord ? (
+                  <ActorView
+                    word={state.currentWord}
+                    timeLeft={state.timeLeft}
+                    isSelectingGenre={false}
+                    roomId={state.roomId}
+                    userId={state.userId}
+                  players={state.players}
+                    gameMode={gameMode}
+                  />
+                ) : null
+              ) : (
+                <GuesserView
+                  actorName={state.actorName || ''}
+                  actorId={actorId}
                   timeLeft={state.timeLeft}
-                  isSelectingGenre={false}
+                  hint={currentHint}
                   roomId={state.roomId}
                   userId={state.userId}
+                  isVideoMode={isVideoMode}
                   gameMode={gameMode}
+                  remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
+                  remoteShapes={remoteShapes}
                 />
-              ) : null}
+              )}
             </div>
-            
-            {/* Right: Chat */}
-            <div className="lg:col-span-1">
-              <ChatBox
-                messages={state.messages}
-                onSendMessage={handleSendMessage}
-                isActor={state.isActor && state.gameState === 'PLAYING'}
-                messagesEndRef={messagesEndRef}
-              />
-            </div>
-          </div>
-        )}
 
-        {/* Guesser View with Video/Drawing - Compact Layout */}
-        {state.gameState === 'PLAYING' && !state.isActor && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">
-            {/* Left: GuesserView (with hint, timer, video/drawing) */}
-            <div className="lg:col-span-2">
-              <GuesserView
-                actorName={state.actorName || ''}
-                actorId={actorId}
-                timeLeft={state.timeLeft}
-                hint={currentHint}
-                roomId={state.roomId}
-                userId={state.userId}
-                isVideoMode={isVideoMode}
-                gameMode={gameMode}
-                remoteStrokes={[...remoteStrokes, ...Array.from(activeRemoteStrokes.values())]}
-                remoteShapes={remoteShapes}
-              />
-            </div>
-            
-            {/* Right: Chat */}
             <div className="lg:col-span-1">
               <ChatBox
                 messages={state.messages}
@@ -656,8 +836,8 @@ export const GameRoom: React.FC<GameRoomProps> = ({ roomId, userName, userAvatar
           </div>
         )}
 
-        {/* Chat - Only show if not playing */}
-        {(state.gameState === 'LOBBY' || state.gameState === 'ROUND_END' || state.gameState === 'GAME_OVER') && (
+        {/* Chat - Non-playing states (post-round/post-game) */}
+        {(state.gameState === 'ROUND_END' || state.gameState === 'GAME_OVER') && (
           <ChatBox
             messages={state.messages}
             onSendMessage={handleSendMessage}

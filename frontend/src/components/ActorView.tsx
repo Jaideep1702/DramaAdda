@@ -5,8 +5,9 @@ import { VideoControls } from './VideoControls';
 import { DrawingCanvas } from './DrawingCanvas';
 import { useMediaStream } from '../hooks/useMediaStream';
 import { useWebRTC } from '../hooks/useWebRTC';
+import type { ConnectionState } from '../hooks/useWebRTC';
 import { wsService } from '../services/websocket';
-import type { GenreCatalogContent, GenreSelectionPayload } from '../types/game';
+import type { GenreCatalogContent, GenreSelectionPayload, PlayerInfo } from '../types/game';
 
 interface ActorViewProps {
   word: string;
@@ -16,6 +17,7 @@ interface ActorViewProps {
   isSelectingGenre?: boolean;
   roomId: string;
   userId: string;
+  players: PlayerInfo[];
   gameMode: 'canvas' | 'video' | 'both';
 }
 
@@ -27,6 +29,7 @@ export const ActorView: React.FC<ActorViewProps> = ({
   isSelectingGenre = false,
   roomId,
   userId,
+  players,
   gameMode = 'both'
 }) => {
   const [genreTimeout, setGenreTimeout] = useState<number>(10);
@@ -129,9 +132,9 @@ export const ActorView: React.FC<ActorViewProps> = ({
 
   // WebRTC connection management (actor → guessers)
   const {
-    connectionState,
     startConnection: startWebRTC,
     closeConnection: closeWebRTC,
+    getConnectionState,
     isConnected,
   } = useWebRTC({
     role: 'actor',
@@ -140,6 +143,47 @@ export const ActorView: React.FC<ActorViewProps> = ({
     localStream,
     enabled: isVideoMode && !!localStream,
   });
+
+  const viewerIds = useMemo(
+    () =>
+      players
+        .filter((player) => player.id && player.id !== userId)
+        .map((player) => player.id!) ?? [],
+    [players, userId],
+  );
+
+  const activePeersRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isVideoMode || !localStream) {
+      activePeersRef.current.forEach((peerId) => closeWebRTC(peerId));
+      activePeersRef.current.clear();
+      return;
+    }
+
+    const targetIds = new Set(viewerIds);
+
+    viewerIds.forEach((peerId) => {
+      if (!activePeersRef.current.has(peerId)) {
+        activePeersRef.current.add(peerId);
+        void startWebRTC(peerId);
+      }
+    });
+
+    activePeersRef.current.forEach((peerId) => {
+      if (!targetIds.has(peerId)) {
+        closeWebRTC(peerId);
+        activePeersRef.current.delete(peerId);
+      }
+    });
+  }, [isVideoMode, localStream, viewerIds, startWebRTC, closeWebRTC]);
+
+  useEffect(() => {
+    return () => {
+      activePeersRef.current.forEach((peerId) => closeWebRTC(peerId));
+      activePeersRef.current.clear();
+    };
+  }, [closeWebRTC]);
 
   useEffect(() => {
     if (isSelectingGenre && genreTimeout > 0) {
@@ -207,7 +251,6 @@ export const ActorView: React.FC<ActorViewProps> = ({
       // Switch to drawing mode
       setIsVideoMode(false);
       stopCamera();
-      closeWebRTC();
       
       // Notify backend that video mode is disabled
       wsService.send({
@@ -217,19 +260,12 @@ export const ActorView: React.FC<ActorViewProps> = ({
     }
   };
 
-  // Start WebRTC when video mode is enabled and camera is ready
-  useEffect(() => {
-    if (isVideoMode && localStream && !isConnected) {
-      console.log('[ActorView] Starting WebRTC connection');
-      startWebRTC();
-    }
-  }, [isVideoMode, localStream, isConnected]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       stopCamera();
-      closeWebRTC();
+      activePeersRef.current.forEach((peerId) => closeWebRTC(peerId));
+      activePeersRef.current.clear();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -396,8 +432,23 @@ export const ActorView: React.FC<ActorViewProps> = ({
         <VideoControls
           isVideoMode={isVideoMode}
           onToggleMode={handleToggleMode}
-          isConnected={isConnected}
-          connectionState={connectionState}
+          isConnected={viewerIds.length > 0 && viewerIds.every((id) => isConnected(id))}
+          connectionState={(() => {
+            if (!isVideoMode || viewerIds.length === 0) {
+              return 'disconnected' as ConnectionState;
+            }
+            const states = viewerIds.map((id) => getConnectionState(id));
+            if (states.some((state) => state === 'failed')) {
+              return 'failed';
+            }
+            if (states.every((state) => state === 'connected')) {
+              return 'connected';
+            }
+            if (states.some((state) => state === 'connecting')) {
+              return 'connecting';
+            }
+            return 'disconnected';
+          })()}
           canUseVideo={true}
           className="mb-4"
         />

@@ -104,10 +104,16 @@ func GetRandomWord(category string, difficulty string) (string, error) {
 	return words[random.Intn(len(words))], nil
 }
 
-// GetRandomMovieByGenre returns a random movie based on genre and difficulty
-func GetRandomMovieByGenre(genre string, difficulty string) (string, error) {
+// GetRandomMovieByGenre returns a random movie based on genre and difficulty.
+// Optionally pass a string to exclude (e.g., last picked title) to reduce repeats.
+func GetRandomMovieByGenre(genre string, difficulty string, exclude ...string) (string, error) {
 	if db == nil {
 		return "", fmt.Errorf("word database not loaded")
+	}
+
+	var lastPicked string
+	if len(exclude) > 0 {
+		lastPicked = strings.TrimSpace(exclude[0])
 	}
 
 	if genre == "" {
@@ -139,7 +145,20 @@ func GetRandomMovieByGenre(genre string, difficulty string) (string, error) {
 		return "", fmt.Errorf("no titles found for genre=%s, difficulty=%s", genre, difficulty)
 	}
 
-	return titles[random.Intn(len(titles))], nil
+	availableTitles := titles
+	if lastPicked != "" && len(titles) > 1 {
+		filtered := make([]string, 0, len(titles)-1)
+		for _, title := range titles {
+			if !strings.EqualFold(strings.TrimSpace(title), lastPicked) {
+				filtered = append(filtered, title)
+			}
+		}
+		if len(filtered) > 0 {
+			availableTitles = filtered
+		}
+	}
+
+	return availableTitles[random.Intn(len(availableTitles))], nil
 }
 
 // GetRandomMovieAnyGenre returns a random movie from any genre at specified difficulty
