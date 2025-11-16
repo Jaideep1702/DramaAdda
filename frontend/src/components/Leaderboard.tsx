@@ -1,6 +1,7 @@
 import React from 'react';
 import type { LeaderboardEntry } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
+import { DEFAULT_AVATAR_SEED, DEFAULT_AVATAR_STYLE } from '../utils/avatar';
 
 interface LeaderboardProps {
   leaderboard: LeaderboardEntry[];
@@ -16,12 +17,11 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ leaderboard, gameOver 
         </h2>
       </div>
 
-      <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3">
         {leaderboard.map((entry, index) => {
           const isWinner = gameOver && index === 0;
-          const avatarSeed = entry.avatar && entry.avatarStyle 
-            ? `${entry.avatar}-${entry.avatarStyle}` 
-            : entry.name;
+            const avatarSeed = entry.avatar || entry.name || DEFAULT_AVATAR_SEED;
+            const avatarStyle = entry.avatarStyle || DEFAULT_AVATAR_STYLE;
           
           return (
             <div

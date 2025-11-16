@@ -1,20 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createAvatar } from '@dicebear/core';
-import { avataaars, bottts, lorelei, bigEars } from '@dicebear/collection';
-
-// Available avatar styles
-const AVATAR_STYLES = [
-  { name: 'Human', collection: avataaars },
-  { name: 'Robot', collection: bottts },
-  { name: 'Person', collection: lorelei },
-  { name: 'Cartoon', collection: bigEars },
-];
-
-// Seed options for variety
-const SEED_OPTIONS = [
-  'happy', 'cool', 'smart', 'brave', 'kind', 'funny', 'wild', 'calm',
-  'swift', 'bold', 'zen', 'fire', 'ice', 'star', 'moon', 'sun'
-];
+import { 
+  AVATAR_STYLES, 
+  SEED_OPTIONS, 
+  DEFAULT_AVATAR_SEED, 
+  DEFAULT_AVATAR_STYLE 
+} from '../utils/avatar';
 
 interface AvatarSelectorProps {
   onSelect: (avatarSeed: string, avatarStyle: string) => void;
@@ -24,11 +15,19 @@ interface AvatarSelectorProps {
 
 export const AvatarSelector: React.FC<AvatarSelectorProps> = ({ 
   onSelect, 
-  initialSeed = 'happy', 
-  initialStyle = 'Human' 
+  initialSeed = DEFAULT_AVATAR_SEED, 
+  initialStyle = DEFAULT_AVATAR_STYLE 
 }) => {
   const [selectedSeed, setSelectedSeed] = useState(initialSeed);
   const [selectedStyle, setSelectedStyle] = useState(initialStyle);
+
+  useEffect(() => {
+    setSelectedSeed(initialSeed);
+  }, [initialSeed]);
+
+  useEffect(() => {
+    setSelectedStyle(initialStyle);
+  }, [initialStyle]);
 
   const handleSeedSelect = (seed: string) => {
     setSelectedSeed(seed);
