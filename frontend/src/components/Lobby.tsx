@@ -97,13 +97,13 @@ export const Lobby: React.FC<LobbyProps> = ({ onJoin, existingRoomId }) => {
                 DAMSHARAS!
               </h1>
               <h2 className="text-xl md:text-3xl font-bang font-bold text-comic-blue transform rotate-1 animate-fade-in">
-                दमशरस (हिंदी) • ದಮಶರಾಸ್ (ಕನ್ನಡ)
+                दमशरस  • ದಮಶರಾಸ್ 
               </h2>
               <h2 className="text-xl md:text-2xl font-bang font-bold text-black transform -rotate-1 animate-slide-up">
-                தமாஷா (தமிழ்) • ਦਮਸ਼ਰਸ (ਪੰਜਾਬੀ)
+                தமாஷா  • ਦਮਸ਼ਰਸ 
               </h2>
               <h2 className="text-lg md:text-2xl font-bang font-bold text-gray-700 transform rotate-1 animate-fade-in">
-                দামশারাস (বাংলা) • दमशराश (मराठी)
+                দামশারাস  • दमशराश 
               </h2>
             </div>
             <p className="text-black text-base md:text-lg font-comic font-bold border-4 border-black bg-comic-yellow inline-block px-4 py-2 transform rotate-1 shadow-comic animate-pop">
